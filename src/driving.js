@@ -3708,12 +3708,6 @@ export function createDrivingDemo(section, options = {}) {
       setupMode=typeof setup.mode==='string' ? setup.mode : 'auto';
       chassis=dynamics.createChassis();
       tires=dynamics.createTires();
-      // Settle grounded static/ride loads before the countdown or first input
-      // so telemetry and the chassis camera do not show zero suspension travel.
-      chassis=dynamics.stepChassis(chassis,setup,{
-        dt:V.fixedStep,vLong:0,vLat:0,yawRate:0,ax:0,ay:0,support:V.g,
-        heights:[0,0,0,0],airborne:false,impact:0,
-      });
       dynamicCar=true;
     } else {
       setup=null; chassis=null; tires=null;
@@ -3768,7 +3762,7 @@ export function createDrivingDemo(section, options = {}) {
     // Rebase the route window first: lastRouteIndex still refers to the
     // outgoing track, so a windowed lookup could sample the wrong leg.
     lastRouteIndex=0;
-    carY=surfaceHeightAt(spawn.x,spawn.y,nearestSegment(spawn.x,spawn.y)) || heights[0] || 0;
+    carY=surfaceHeightAt(spawn.x,spawn.y,nearestSegment(spawn.x,spawn.y)) ?? heights[0] ?? 0;
     landingGrace=.45;
     previousGroundHeight=carY;
     car.position.set(spawn.x,carY,spawn.y); heading=track.spawnHeading; yawRate=0; steerAngle=0; handbrakeBlend=0; driftEntryTimer=0;
@@ -3786,6 +3780,17 @@ export function createDrivingDemo(section, options = {}) {
     resetCount++;
     frontDrive=rearDrive=0;
     roll=0; rollVelocity=0; pitch=0; pitchVelocity=0; heave=0; heaveVelocity=0; heaveTarget=0; longAccel=0; latAccel=0; slideAngle=0; signedSlide=0; drifting=false; offCourse=false;
+    if (dynamicCar) {
+      // Seed the spring reference from the same wheel contacts as live physics.
+      const spawnHeights=sampleWheelHeights(simX,simZ,heading,setup.P,setup,0,false,false,0,false).heights;
+      // Settle grounded static/ride loads before the countdown or first input
+      // so telemetry and the chassis camera do not show zero suspension travel.
+      chassis=dynamics.stepChassis(chassis,setup,{
+        dt:V.fixedStep,vLong:0,vLat:0,yawRate:0,ax:0,ay:0,support:V.g,
+        heights:spawnHeights,airborne:false,impact:0,
+      });
+      heave=chassis.heave;
+    }
     trailerYaw=0; trailerYawVelocity=0;
     effectClock=0;
     resetJets();

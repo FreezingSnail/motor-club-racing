@@ -624,6 +624,9 @@
           if (msg.type === 'motor') {
             const spec = specFor(msg.id, msg.motor);
             this.engine = createSynthEngine(spec, scope.sampleRate);
+            // A late module load can finish between frames. Keep the startup
+            // fade at zero until the first driving state arrives.
+            this.engine.setState({ silence: true });
             if (msg.state) this.engine.setState(msg.state);
           } else if (msg.type === 'state') {
             if (this.engine) this.engine.setState(msg.state);
