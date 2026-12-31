@@ -554,7 +554,7 @@
             const vHz = spec.ventFreq * (1.25 - .8 * p) * (1 + (ventVariant - .5) * .16);
             ventPhase += TAU * vHz / sr;
             const chirp = Math.sin(ventPhase) * .28 + rand() * .72;
-            cueSig += chirp * .16 * ventStrength * gate * (1 - .35 * p);
+            cueSig += chirp * .08 * ventStrength * gate * (1 - .35 * p);
           }
         }
         if (barkEnv > 0) {
@@ -564,7 +564,7 @@
           else {
             const f = spec.barkFreq * (1.1 - .3 * p);
             barkLp += (rand() - barkLp) * (1 - Math.exp(-TAU * f * 2 / sr));
-            cueSig += barkLp * .45 * barkStrength * Math.min(1, p * 35) * (1 - p) * (1 - p);
+            cueSig += barkLp * 1.00 * barkStrength * Math.min(1, p * 35) * (1 - p) * (1 - p);
           }
         }
         if (crackEnv > 0) {
@@ -574,7 +574,7 @@
           else {
             crackLp += (rand() - crackLp) * crackAlpha;
             crackLp2 += (crackLp - crackLp2) * crackAlpha;
-            cueSig += (crackLp - crackLp2) * .85 * crackStrength * Math.exp(-p * 5);
+            cueSig += (crackLp - crackLp2) * .40 * crackStrength * Math.exp(-p * 5);
           }
         }
         if (snapDelay > 0) {
@@ -584,7 +584,9 @@
             crackStrength = snapStrength;
           }
         }
-        v += turboSig * 7.0 + cueSig * 8.0;
+        // Cue gains trimmed to legacy-effects levels: at x8 the bark/crack
+        // stack saturated the limiter into a crunchy bang at launch shifts.
+        v += turboSig * 7.0 + cueSig * 4.0;
       }
 
       // AC-couple (cascaded ~56 Hz DC blocks) before leveling so pressure
