@@ -266,6 +266,12 @@
     let env = .55, levelGain = .8, warmup = 0;
     let cutEnv = 1, interiorMix = 0, flowEnv = 0;
     let fadeTime = 0;
+    // Slew-limit load/boost: the host steps load 0->1 in one tick at GO, and
+    // the first firing overshoots into a slam. ~160 ms smoothing keeps the
+    // swell near steady-state level; steady state is untouched. Lag is
+    // loudness-only (rpm still tracks the motor instantly). The first state
+    // after reset snaps (cold renders keep exact state); later steps slew.
+    let loadSm = .12, boostSm = 0, slewInit = false;
     const prevA = new Float64Array(n);
 
     function triggerBark(strength, variant, isLift) {
@@ -317,7 +323,7 @@
       airLp = 0; cabinLp = 0; bodyLp = 0; dcX = 0; dcY = 0; derivX = 0; outDcX = 0; outDcY = 0;
       hp1X = 0; hp1Y = 0; hp2X = 0; hp2Y = 0;
       env = .55; levelGain = .8; warmup = 0; cutEnv = 1; flowEnv = 0;
-      fadeTime = 0;
+      fadeTime = 0; loadSm = .12; boostSm = 0; slewInit = false;
       combPos = 0;
     }
     reset();
@@ -335,8 +341,17 @@
       if (s.silence) { fadeTime = 0; return 0; }
       fadeTime = Math.min(STARTUP_FADE, fadeTime + dt);
       const rpm = clamp(Number(s.rpm) || spec.idle, 200, 14000);
-      const load = clamp(Number(s.load) || 0, 0, 1);
-      const boost = clamp(Number(s.boost) || 0, 0, 1);
+      const slew = 1 - Math.exp(-dt / .16);
+      if (!slewInit) {
+        loadSm = clamp(Number(s.load) || 0, 0, 1);
+        boostSm = clamp(Number(s.boost) || 0, 0, 1);
+        slewInit = true;
+      } else {
+        loadSm += (clamp(Number(s.load) || 0, 0, 1) - loadSm) * slew;
+        boostSm += (clamp(Number(s.boost) || 0, 0, 1) - boostSm) * slew;
+      }
+      const load = loadSm;
+      const boost = boostSm;
       const cutTarget = s.cut ? .16 : 1;
       cutEnv += (cutTarget - cutEnv) * cutAlpha;
       interiorMix += ((s.interior ? 1 : 0) - interiorMix) * (1 - Math.exp(-dt / .05));

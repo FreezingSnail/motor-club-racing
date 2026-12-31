@@ -329,6 +329,24 @@ test('every car idles audibly (no near-silent straight-pipe idle)', () => {
   }
 });
 
+test('GO load step after idle warm-up does not overshoot into a slam', () => {
+  const { api } = loadWorklet();
+  for (const id of ['lotus', 'mbattack', 'roadliner', 'toyota']) {
+    const motor = engineState(id, 215);
+    const engine = api.createSynthEngine(api.specFor(id, motor), 44100);
+    const st = (load, rpm, boost = 0) => ({ rpm, load, boost, cut: 0, interior: false, silence: false });
+    engine.setState(st(0, motor.idle));
+    for (let i = 0; i < 88200; i++) engine.sample();
+    engine.setState(st(1, motor.idle + 800, .1));
+    const out = new Float32Array(88200);
+    for (let i = 0; i < out.length; i++) out[i] = engine.sample();
+    const first100 = stats(out.subarray(0, 4410)).peak;
+    const steady = stats(out.subarray(44100)).peak;
+    assert.ok(first100 <= .25, `${id} GO step peak ${first100}`);
+    assert.ok(first100 <= steady * 1.5, `${id} GO step overshoot ${first100} vs steady ${steady}`);
+  }
+});
+
 test('real-time budget: one second of audio renders well under a second', () => {
   const { api } = loadWorklet(44100);
   const engine = api.createSynthEngine(api.specFor('lotus', { cylinders: 8, limit: 7350, idle: 900 }), 44100);
