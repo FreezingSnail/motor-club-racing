@@ -724,3 +724,18 @@ test('Redstone Toyota downhill landing reports a ground-relative impact near 7.4
     eventDynamics.stepChassis=originalStepChassis;
   }
 });
+
+test('fresh track spawn is grounded with no landing slam on startup',()=>{
+  for (const id of ['figure','akina','irohazaka']) {
+    trackButtons.find(b=>b.dataset.track===id).handlers.click();
+    let t=frame({},60);
+    assert.equal(t.airborne,false,`${id} should not spawn airborne`);
+    let worstHeave=0;
+    for (let i=0;i<60;i++) {
+      t=frame({},60);
+      worstHeave=Math.min(worstHeave,t.heaveVelocity);
+      assert.equal(t.airborne,false,`${id} should stay grounded at rest`);
+    }
+    assert.ok(worstHeave>-2,`${id} startup heave should not slam: ${worstHeave}`);
+  }
+});

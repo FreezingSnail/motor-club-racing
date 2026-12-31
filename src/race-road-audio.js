@@ -27,7 +27,7 @@ export const ROAD_HIT_TUNING=Object.freeze({
   curb:     { level:.075, freq:190, osc:104, q:1.10, attack:.004, tail:.09, cooldown:.12, min:.12 },
   wall:     { level:.130, freq:150, osc:72,  q:1.00, attack:.006, tail:.24, cooldown:.25, min:.18 },
   opponent: { level:.100, freq:215, osc:96,  q:1.20, attack:.005, tail:.14, cooldown:.18, min:.15 },
-  landing:  { level:.120, freq:120, osc:58,  q:.90, attack:.006, tail:.22, cooldown:.15, min:.20 },
+  landing:  { level:.085, freq:120, osc:58,  q:.90, attack:.006, tail:.18, cooldown:.15, min:.20 },
   grit:     { level:.035, freq:470, osc:155, q:1.25, attack:.002, tail:.045, cooldown:.11, min:.2 },
 });
 

@@ -301,7 +301,7 @@ export function stepEngine(e,dt,forward,throttle,angle,loose,airborne,reverse,op
   return stepEngineModel(e,dt,forward,throttle,angle,loose,airborne,reverse,opts);
 }
 
-export function createEngineAudio(context,noise,output=context.destination) {
+export function createEngineAudio(context,noise,output=context.destination,options={}) {
   if (!context?.createGain || !context?.createBiquadFilter || !context?.createOscillator || !noise?.connect) {
     const silent=()=>{}; silent.reset=()=>{}; return silent;
   }
@@ -313,6 +313,62 @@ export function createEngineAudio(context,noise,output=context.destination) {
   const effects=createTurboEffects(context,noise,output);
   const voice=createEngineVoice(context,noise,output);
   let current;
+  let workletNode=null;
+  let workletMotor=null;
+  let workletActive=false;
+
+  // P1+P2 engine-sim-style path: crank-angle cylinder pressure synthesis in an
+  // AudioWorklet. Loaded lazily once; mock contexts without audioWorklet keep
+  // the fixed Web Audio voice above verbatim.
+  const workletReady=(async()=>{
+    const WorkletNode=context.AudioWorkletNode || globalThis.AudioWorkletNode;
+    if (!context.audioWorklet?.addModule || typeof WorkletNode!=='function') return false;
+    if (typeof Blob!=='function' || typeof URL?.createObjectURL!=='function') return false;
+    try {
+      const code=typeof options.workletCode==='string'
+        ? options.workletCode
+        : (await import('./engine-worklet.js?raw'))?.default;
+      if (typeof code!=='string' || !code) return false;
+      const url=URL.createObjectURL(new Blob([code],{type:'application/javascript'}));
+      try { await context.audioWorklet.addModule(url); }
+      finally { URL.revokeObjectURL(url); }
+      workletNode=new WorkletNode(context,'motor-club-engine-synth',{
+        numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[1],
+      });
+      workletNode.connect(output);
+      workletActive=true;
+      workletMotor=null;
+      if (current) {
+        clearEngineFxPending(current);
+        workletNode.port.postMessage({type:'motor',id:current.id,motor:current});
+        workletMotor=current;
+      }
+      return true;
+    } catch { return false; }
+  })();
+
+  function postMotorState(e,{interior=false}={}) {
+    if (!workletNode) return;
+    if (workletMotor!==e) {
+      workletNode.port.postMessage({type:'motor',id:e.id,motor:e});
+      workletMotor=e;
+    }
+    const turbo=isTurboEngine(e);
+    const fx=e.fx;
+    // Garage preview / legacy motors have no fx boost state: approximate shaft
+    // pressure from rpm and throttle so turbo cars still spool on rev.
+    const boost=fx?.boost || (turbo && e.load>.45
+      ? Math.max(0,Math.min(1,(e.rpm/(e.limit||8000)-.22)/.5))*e.load*.8 : 0);
+    workletNode.port.postMessage({
+      type:'state',
+      state:{rpm:e.rpm,load:e.load,boost,turbo,
+        antiLag:fx?.antiLag||0,
+        vent:fx?.vent||0,lift:fx?.lift||0,upshift:fx?.upshift||0,
+        snap:fx?.snap||0,variant:fx?.variant??.5,
+        cut:(e.shift||0)>.16||(e.limiter||0)>.052?1:0,interior,silence:false},
+    });
+  }
+
   function update(e,{interior=false}={}) {
     const t=context.currentTime;
     if (e!==current) {
@@ -324,9 +380,17 @@ export function createEngineAudio(context,noise,output=context.destination) {
       clearEngineFxPending(e);
       e.pop=false;
       current=e;
+      workletMotor=null;
     }
-    voice.update(e,t,{interior});
-    const fired=effects.update(e,t);
+    if (workletActive) {
+      voice.silence?.(t);
+      postMotorState(e,{interior});
+      if (isTurboEngine(e)) e.pop=false;
+      clearEngineFxPending(e);
+    } else {
+      voice.update(e,t,{interior});
+    }
+    const fired=workletActive ? false : effects.update(e,t);
     if(fired || (e.fx && isTurboEngine(e))) {
       // New turbo FX motors own their exhaust cues and never fall back to the
       // old unpressurized crackle, including after reset or a stale pop flag.
@@ -353,6 +417,8 @@ export function createEngineAudio(context,noise,output=context.destination) {
       if ('pop' in target) target.pop=false;
     }
     if (current && current!==target) clearEngineFxPending(current);
+    if (workletNode) workletNode.port.postMessage({type:'reset'});
   };
+  update.workletReady=workletReady;
   return update;
 }

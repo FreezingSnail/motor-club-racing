@@ -481,7 +481,7 @@ test('service worker handles scoped caching, offline navigation, updates and fai
   }
   offline = false;
 
-  const v1JsRel = v1.precache.find((entry) => entry.endsWith('.js')).slice(2);
+  const v1JsRel = v1.precache.find((entry) => /assets\/race-.+\.js$/.test(entry)).slice(2);
   const fetchCountBefore = worker1.calls.fetch.length;
   const cachedAsset = await worker1.dispatchFetch({
     method: 'GET',
@@ -516,7 +516,7 @@ test('service worker handles scoped caching, offline navigation, updates and fai
     scopeUrl: 'https://example.test/empty/',
     fetchImpl: async () => { throw new TypeError('offline'); },
   });
-  const missingRequest = `${'https://example.test/empty/'}${v2.precache.find((entry) => entry.endsWith('.js')).slice(2)}`;
+  const missingRequest = `${'https://example.test/empty/'}${v2.precache.find((entry) => /assets\/race-.+\.js$/.test(entry)).slice(2)}`;
   await assert.rejects(() => failingFetchWorker.dispatchFetch({
     method: 'GET', url: missingRequest, destination: 'script',
   }), /offline/);
@@ -541,7 +541,7 @@ test('service worker handles scoped caching, offline navigation, updates and fai
   assert.ok(names.includes(otherScopeCache), 'other scope survives update');
   const v2Cache = await worker2.caches.open(v2CacheName);
   const v2Keys = (await v2Cache.keys()).map((key) => new URL(keyUrl(key)).pathname.slice(new URL(scope).pathname.length));
-  const v2JsRel = v2.precache.find((entry) => entry.endsWith('.js')).slice(2);
+  const v2JsRel = v2.precache.find((entry) => /assets\/race-.+\.js$/.test(entry)).slice(2);
   assert.ok(v2Keys.includes(v2JsRel));
   assert.ok(!v2Keys.includes(v1JsRel));
   assert.ok(!(await worker2.caches.keys()).includes(oldSameScopeCache));

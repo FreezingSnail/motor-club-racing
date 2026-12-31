@@ -23,6 +23,9 @@ function makeFx(e) {
     vent:0,
     snap:0,
     variant:0,
+    // Anti-lag state (presentation-only, also sustains boost on overrun).
+    antiLag:0,
+    alsTimer:0,
     // Detection/rebase state.
     initialized:false,
     prevGear:Number.isFinite(e?.gear) ? e.gear : 1,
@@ -65,6 +68,8 @@ export function resetEngineFx(motor) {
   fx.vent=0;
   fx.snap=0;
   fx.variant=0;
+  fx.antiLag=0;
+  fx.alsTimer=0;
   fx.initialized=true;
   fx.prevGear=motor.gear;
   fx.prevRev=clamp((Number(motor.rpm)||0)/(motor.limit||1),0,1);
@@ -102,14 +107,27 @@ export function stepEngineFx(e,dt,reverse,airborne,backing,cutLevel=0) {
   }
 
   const stored=fx.boost;
+  // Anti-lag: closed-throttle overrun at speed keeps the turbine spinning.
+  // Presentation/boost only; never alters drive torque, RPM or shifting.
+  const speedGate=smoothstep(5,14,speed);
+  const alsEligible=driveOk && rev>.45 && stored>.32 && gas<.26 && fx.loadRef>.50 && speedGate>.05;
+  fx.alsTimer=alsEligible ? Math.min(1.2,fx.alsTimer+dt) : Math.max(0,fx.alsTimer-dt*1.8);
+  const alsTarget=alsEligible
+    ? speedGate*clamp((stored-.28)/.45,0,1)*(.55+.45*clamp((rev-.45)/.45,0,1))*smoothstep(0,.10,fx.alsTimer)
+    : 0;
+  fx.antiLag+=(alsTarget-fx.antiLag)*(1-Math.exp(-dt/(alsTarget>fx.antiLag ? .035 : .12)));
+
   const rpmFactor=clamp((rev-.18)/.5,0,1);
   const speedFactor=clamp((speed-.4)/6,0,1);
   const shiftCut=cutLevel===2;
   const limitCut=cutLevel===1;
   const cutFactor=shiftCut ? .12 : limitCut ? .55 : 1;
   const target=driveOk ? gas*rpmFactor*speedFactor*cutFactor*(e.family==='turbo6' ? .94 : e.family==='turbo8' ? 1.04 : 1) : 0;
-  const tau=target>stored ? (e.family==='turbo6' ? .66 : e.family==='turbo8' ? .48 : .56) : (shiftCut ? .14 : .24);
-  fx.boost=clamp(stored+(target-stored)*(1-Math.exp(-dt/tau)),0,1);
+  const boostTarget=fx.antiLag>.04 ? Math.max(target,stored*(.80+.12*fx.antiLag)) : target;
+  const tau=boostTarget>stored
+    ? (e.family==='turbo6' ? .66 : e.family==='turbo8' ? .48 : .56)
+    : (shiftCut ? .14 : fx.antiLag>.04 ? .42 : .24);
+  fx.boost=clamp(stored+(boostTarget-stored)*(1-Math.exp(-dt/tau)),0,1);
 
   if (wasInit && turbo) {
     const revGate=clamp((rev-.35)/.45,0,1);
@@ -119,7 +137,7 @@ export function stepEngineFx(e,dt,reverse,airborne,backing,cutLevel=0) {
     let fired=false;
     let ventFired=false;
     // Exhaust bark/crack lifts keep a longer genuine lift-to-lift guard.
-    const lift=driveOk && liftArmed && gas<.34 && fx.loadRef>.52 && rev>.42
+    const lift=driveOk && liftArmed && gas<.34 && fx.loadRef>.52 && rev>.42 && speedGate>.05
       && stored>.27 && fx.liftCooldown<=0 && fx.fireCooldown<=0;
     if (lift) {
       fx.armed=false;
@@ -138,7 +156,7 @@ export function stepEngineFx(e,dt,reverse,airborne,backing,cutLevel=0) {
     }
     // A lifted-pedal upshift counts as a lift when eligible; applied-pedal
     // shifts get a quieter quick cue with a shorter shared exhaust cooldown.
-    const up=!fired && driveOk && gearUp && fx.prevRev>.46 && gas>=.34
+    const up=!fired && driveOk && gearUp && fx.prevRev>.46 && gas>=.34 && speedGate>.05
       && stored>.25 && fx.fireCooldown<=0;
     if (up) {
       const v=nextRandom(fx);
@@ -156,7 +174,7 @@ export function stepEngineFx(e,dt,reverse,airborne,backing,cutLevel=0) {
     // Pressure release is independent of the exhaust cooldown so a lift just
     // after an upshift still vents/blows down, guarded only against stacking.
     const vent=!ventFired && driveOk && liftArmed && gas<.34 && fx.loadRef>.52
-      && rev>.42 && stored>.22 && fx.ventCooldown<=0;
+      && rev>.42 && speedGate>.05 && stored>.22 && fx.ventCooldown<=0;
     if (vent) {
       const v=nextRandom(fx);
       const strength=clamp(stored*(.62+.38*revGate)*(.9+.2*v),.2,1);

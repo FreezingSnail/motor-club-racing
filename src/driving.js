@@ -3289,6 +3289,7 @@ export function createDrivingDemo(section, options = {}) {
   let masterVolume=1, paused=false, userPaused=false, menuPaused=false, audioPaused=false, padWasActive=false;
   const feedbackSettings={engine:1,effects:1,wind:1,motion:0.7};
   const roadCooldowns={curb:0,wall:0,opponent:0,landing:0};
+  let landingGrace=0, previousGroundHeight=0;
   let curbContactLatch=false, wallContactLatch=false, rivalContactLatch=false;
   let simX=0, simZ=0, previousX=0, previousZ=0, previousHeading=0;
   let carY=0, simY=0, previousY=0, verticalVelocity=0, airborne=false, groundPitch=0, jumpCooldown=0, lastRouteIndex=0, barrierHit=0, barrierContact=false, curbHit=0;
@@ -3762,7 +3763,14 @@ export function createDrivingDemo(section, options = {}) {
     const pace=(dynamics && setup) ? {dynamics,handlingProfile} : null;
     rivals?.reset(track,selectedVehicle,vehicleModels.get(selectedVehicle)?.userData.bounds,raceEvent?.snapshot().laps,pace);
     const spawn=track.spawn;
-    carY=heights[0] || 0;
+    // Spawn on the actual sampled surface height (not heights[0]) so elevated
+    // tracks never start airborne and slam down on the first simulated frame.
+    // Rebase the route window first: lastRouteIndex still refers to the
+    // outgoing track, so a windowed lookup could sample the wrong leg.
+    lastRouteIndex=0;
+    carY=surfaceHeightAt(spawn.x,spawn.y,nearestSegment(spawn.x,spawn.y)) || heights[0] || 0;
+    landingGrace=.45;
+    previousGroundHeight=carY;
     car.position.set(spawn.x,carY,spawn.y); heading=track.spawnHeading; yawRate=0; steerAngle=0; handbrakeBlend=0; driftEntryTimer=0;
     simX=spawn.x; simZ=spawn.y; simY=carY; previousX=spawn.x; previousZ=spawn.y; previousY=carY; previousHeading=heading;
     verticalVelocity=0; airborne=false; groundPitch=0; groundBank=0; jumpCooldown=0; lastRouteIndex=0;
@@ -3862,7 +3870,7 @@ export function createDrivingDemo(section, options = {}) {
     curbContactLatch=wallContactLatch=rivalContactLatch=false;
   }
   function fireRoadSound(kind,strength,cooldown) {
-    if (paused || finished || !started) return false;
+    if (paused || finished || !started || elapsed<1) return false;
     if ((roadCooldowns[kind] ?? 0)>0) return false;
     const amount=Math.max(0,Math.min(1,Number(strength)||0));
     if (amount<=0) return false;
@@ -3930,11 +3938,11 @@ export function createDrivingDemo(section, options = {}) {
     audio.playing=false;
     const t=audio.context.currentTime;
     audio.master.gain.cancelScheduledValues(t);
-    audio.master.gain.setTargetAtTime(0,t,.009);
+    audio.master.gain.setTargetAtTime(0,t,.05);
     for(const key of ['engine','effects','wind']) {
       const bus=audio[`${key}Bus`];
       bus?.gain?.cancelScheduledValues(t);
-      bus?.gain?.setTargetAtTime(0,t,.009);
+      bus?.gain?.setTargetAtTime(0,t,.05);
     }
     // Cancel both tire channels too so a pause/reset cannot resume a stale slide.
     for (const gain of [audio.tyreGain,audio.frontTyreGain,audio.windGain]) {
@@ -4482,6 +4490,9 @@ export function createDrivingDemo(section, options = {}) {
       if (!raceEvent.stage(dt,start,aiEnabled)) return;
       started=true;
     }
+    // Countdown steps return before physics; keep the startup grace intact so
+    // the first grounded frame after GO is never treated as a landing.
+    landingGrace=Math.max(0,landingGrace-dt);
     if (aiEnabled) driveAI(dt);
     const input=aiEnabled ? aiKeys : keys;
     const keyThrottle=Number(input.has('w') || input.has('arrowup'));
@@ -4674,7 +4685,7 @@ export function createDrivingDemo(section, options = {}) {
       chassis=dynamics.stepChassis(chassis,physicsSetup,{
         dt,vLong,vLat,yawRate,
         ax:lastDeliveredAx, ay:lastDeliveredAy,
-        support, heights, airborne, impact:landingImpact,
+        support, heights, airborne, impact:(landingGrace>0 || elapsed<.5) ? 0 : landingImpact*.7,
       });
       landingImpact=0;
       if (!tires) tires=dynamics.createTires();
@@ -5031,7 +5042,14 @@ export function createDrivingDemo(section, options = {}) {
       raceSession.step(dt,progress,onRoad || (track.id!=='outback' && surface.distance<=track.halfWidth+(track.shoulder ?? 0)),
         velocity.length(),slideAngle,contactThisStep || airborne,aiEnabled || eventUsedAI);
     }
-    const groundHeight=surfaceHeightAt(car.position.x,car.position.z,surface);
+    let groundHeight=surfaceHeightAt(car.position.x,car.position.z,surface);
+    // Reject single-step height teleports when the contact point crosses a
+    // shoulder/apron or segment seam; they would fake a fall and a landing bang.
+    if (!airborne) {
+      const maxStep=Math.max(.25,speed*dt*.9);
+      groundHeight=previousGroundHeight+THREE.MathUtils.clamp(groundHeight-previousGroundHeight,-maxStep,maxStep);
+    }
+    previousGroundHeight=groundHeight;
     let crossedFinish=false;
     if (!track.closed && !track.endless && !finished) {
       const finishPoint=points[track.finishIndex];
@@ -5065,7 +5083,10 @@ export function createDrivingDemo(section, options = {}) {
         airborne=true; verticalVelocity=track.jump.launch; jumpCooldown=2.2;
       }
     }
-    if (!airborne) {
+    if (landingGrace>0) {
+      // Pin to ground during startup/transition grace; no false drop or bang.
+      carY=groundHeight; verticalVelocity=0; airborne=false;
+    } else if (!airborne) {
       if (carY>groundHeight+.32) { airborne=true; verticalVelocity=0; }
       else carY=groundHeight;
     }
@@ -5079,11 +5100,11 @@ export function createDrivingDemo(section, options = {}) {
           // minus body vertical velocity (downward negative), so descending
           // ground absorbs part of the approach.
           const previousGround=surfaceHeightAt(previousX,previousZ,preSurface);
-          const terrainClimb=THREE.MathUtils.clamp((groundHeight-previousGround)/Math.max(dt,1e-4),-10,10);
+          const terrainClimb=THREE.MathUtils.clamp((groundHeight-previousGround)/Math.max(dt,1e-4),-4,4);
           landingImpact=THREE.MathUtils.clamp(terrainClimb-verticalVelocity,0,12);
           landingClosing=landingImpact;
         } else landingClosing=Math.max(0,-verticalVelocity);
-        if (landingClosing>3.2) fireRoadSound('landing',(landingClosing-1.5)/8,.18);
+        if (landingClosing>4.2 && elapsed>.5) fireRoadSound('landing',(landingClosing-2)/9,.18);
         carY=groundHeight; verticalVelocity=0; airborne=false;
       }
     }
@@ -5283,7 +5304,7 @@ export function createDrivingDemo(section, options = {}) {
     if (jets.length) {
       const fireSeconds=motor.fx?.fireSeconds;
       if (Number.isFinite(fireSeconds)) {
-        burstTime=Math.max(0,fireSeconds);
+        burstTime=Math.max(0,fireSeconds,(motor.fx?.antiLag||0)*.24);
       } else {
         const lift=previousLoad>.62 && motor.load<.12 && motor.rpm>motor.limit*.64;
         const upshift=previousGear>0 && motor.gear>previousGear && motor.load>.4;
@@ -5611,13 +5632,15 @@ export function createDrivingDemo(section, options = {}) {
       const now=audio.context.currentTime;
       if (!audio.playing && (motor.load>.02 || speed>1)) {
         audio.playing=true;
+        // Slow fades: opening the gate on the same frame the engine load
+        // jumps stacks every voice's first transient into one loud bang.
         for(const key of ['engine','effects','wind']) {
           const bus=audio[`${key}Bus`];
           bus?.gain?.cancelScheduledValues(now);
-          bus?.gain?.setTargetAtTime(feedbackSettings[key],now,.08);
+          bus?.gain?.setTargetAtTime(feedbackSettings[key],now,.35);
         }
         audio.master.gain.cancelScheduledValues(now);
-        audio.master.gain.setTargetAtTime(1,now,.065);
+        audio.master.gain.setTargetAtTime(1,now,.35);
       }
       audio.updateMotor(motor,{interior});
       audio.wind.frequency.setTargetAtTime(480+Math.min(980,speed*15),now,.12);

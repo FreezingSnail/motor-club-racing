@@ -113,5 +113,5 @@ export function createEngineVoice(context,noise,output) {
     if(blip) exhaustTone.frequency.setTargetAtTime?.(Math.max(.1,rpm/120*1.12),t,.012);
   }
   function reset(t,motor){silence(t);if(motor)previousGear=motor.gear||1;}
-  return {update,reset};
+  return {update,reset,silence};
 }

@@ -2,7 +2,7 @@
 // voices. Run with: node --test scripts/engine-effects.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { engineState, stepEngine, shiftGear, createEngineAudio } from '../src/engine-audio.js';
+import { engineState, stepEngine, shiftGear, createEngineAudio, resetEngineFx } from '../src/engine-audio.js';
 import { clearEngineFxPending } from '../src/engine-effects.js';
 
 function run(motor, speed, gas, dt = 1 / 120, opts = { automatic: false }, extra = {}) {
@@ -354,6 +354,47 @@ test('a throttle lift shortly after an upshift still vents independently of exha
   run(guard, 25, 0);
   assert.equal(guard.fx.vent, 0);
   assert.equal(guard.fx.lift, 0);
+});
+
+test('anti-lag activates on high-boost overrun, holds boost and stays bounded/gated', () => {
+  const values = [];
+  for (const dt of [1 / 120, 1 / 60]) {
+    const motor = buildBoost('mbattack', { speed: 25, gear: 3, seconds: 2 });
+    let peak = 0;
+    for (let i = 0; i < Math.round(.8 / dt); i++) {
+      const gas = Math.max(0, 1 - (i * dt) / .20);
+      run(motor, 25, gas, dt);
+      peak = Math.max(peak, motor.fx.antiLag);
+      clearEngineFxPending(motor);
+    }
+    values.push(peak);
+    assert.ok(peak > .35 && peak <= 1, `anti-lag should engage: ${peak}`);
+    assert.ok(motor.fx.boost > .40, `anti-lag should hold boost: ${motor.fx.boost}`);
+  }
+  assert.ok(Math.max(...values) - Math.min(...values) < .02, 'anti-lag is frame-independent');
+
+  const idle = engineState('mbattack', 215);
+  for (let i = 0; i < 120; i++) { run(idle, 0, .1); clearEngineFxPending(idle); }
+  assert.equal(idle.fx.antiLag, 0);
+
+  const air = buildBoost('mbattack');
+  for (let i = 0; i < 60; i++) { run(air, 25, 0, 1 / 120, { automatic: false }, { airborne: true }); clearEngineFxPending(air); }
+  assert.equal(air.fx.antiLag, 0);
+
+  const reverse = buildBoost('mbattack');
+  for (let i = 0; i < 60; i++) { run(reverse, -3, 1, 1 / 120, { automatic: true }, { reverse: true }); clearEngineFxPending(reverse); }
+  assert.equal(reverse.fx.antiLag, 0);
+
+  const diesel = engineState('sunliner');
+  for (let i = 0; i < 120; i++) { run(diesel, 12, 1); clearEngineFxPending(diesel); }
+  assert.equal(diesel.fx.antiLag, 0);
+
+  const reset = buildBoost('mbattack');
+  smoothLift(reset);
+  assert.ok(reset.fx.antiLag > 0);
+  resetEngineFx(reset);
+  assert.equal(reset.fx.antiLag, 0);
+  assert.equal(reset.fx.alsTimer, 0);
 });
 
 test('audio reuses fixed nodes, aligns transients, preserves base level and stays bounded', () => {

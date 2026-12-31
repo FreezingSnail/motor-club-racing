@@ -48,6 +48,13 @@ if (new URL(import.meta.url).searchParams.has('akinaPass')) {
   const { makeAkinaPass }=await import('../src/akina-pass.js');
   options.makeAkinaPass=(three,parent)=>akinaPass=makeAkinaPass(three,parent);
 }
+export const roadHits=[];
+if (new URL(import.meta.url).searchParams.has('roadAudio')) {
+  options.createRoadAudio=()=>({
+    update(){}, reset(){ roadHits.length=0; },
+    hit(kind,strength){ roadHits.push({kind,strength,t:nowMs}); return true; },
+  });
+}
 export let circuit;
 if (new URL(import.meta.url).searchParams.has('circuits')) {
   const { circuitPack }=await import('../src/circuit-pack.js');
