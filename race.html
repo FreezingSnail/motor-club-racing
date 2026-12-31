@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover" />
+    <meta name="theme-color" content="#101816" />
+    <meta name="description" content="Motor Club Racing — a standalone arcade driving demo." />
+    <link rel="stylesheet" href="/src/race-app.css" />
+    <title>Motor Club — Racing</title>
+  </head>
+  <body class="race-page">
+    <header class="race-header">
+      <h1>Motor Club</h1>
+      <div class="event-modes" role="group" aria-label="Event mode">
+        <button data-mode="race" aria-pressed="true">Race</button>
+        <button data-mode="drift" aria-pressed="false">Drift</button>
+        <button data-mode="solo" aria-pressed="false" title="Timed practice without rivals">Solo</button>
+      </div>
+      <div class="race-tools">
+        <button id="cycle-camera" title="Change camera (C)">Chase · C</button>
+        <button id="open-garage">Garage</button>
+      </div>
+    </header>
+    <dialog id="garage" aria-labelledby="garage-title">
+      <div class="garage-head"><strong id="garage-title">Garage</strong><small></small><button class="garage-close" aria-label="Close garage">×</button></div>
+      <div class="garage-layout">
+        <div class="garage-list" aria-label="Vehicles"></div>
+        <div class="garage-detail">
+          <div class="garage-type"></div>
+          <h2></h2>
+          <div class="garage-stage"><canvas aria-label="3D vehicle preview, drag to rotate"></canvas><button class="garage-spin"></button></div>
+          <dl class="garage-specs"></dl>
+          <div class="garage-ratings"></div>
+          <div class="garage-start">
+            <strong class="garage-feature"></strong>
+            <button class="garage-keep">Keep course</button>
+            <button class="garage-drive"></button>
+          </div>
+        </div>
+      </div>
+    </dialog>
+    <main id="race"></main>
+    <div class="event-cue" hidden>
+      <div role="status" aria-atomic="true">
+        <small></small>
+        <strong></strong>
+        <span></span>
+      </div>
+      <button type="button" hidden>Retry · R</button>
+    </div>
+    <script type="module" src="/src/race.js"></script>
+    <script type="module" src="/src/race-app.js"></script>
+  </body>
+</html>

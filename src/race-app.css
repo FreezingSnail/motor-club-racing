@@ -1,0 +1,51 @@
+/* Motor Club release shell: pause-menu install + landscape actions and the
+   compact sideways-phone layout. Uses the existing evergreen/gold palette. */
+
+#mobile-display-actions,
+.race-app-actions {
+  display:flex; flex-wrap:wrap; align-items:stretch; gap:8px;
+  min-width:0; margin:8px 0;
+}
+#mobile-display-actions:empty { display:none; }
+#mobile-display-actions > .race-app-actions { flex:1 1 100%; margin:0; }
+.race-app-actions[hidden] { display:none !important; }
+.race-app-actions[data-race-app="pause"] { margin:10px 0 0; }
+.race-app-actions[data-race-app="pause"] .race-app-button { flex:1 1 auto; }
+
+.race-app-button {
+  appearance:none; -webkit-appearance:none;
+  display:inline-flex; align-items:center; justify-content:center; gap:7px;
+  flex:1 1 132px; min-width:0; min-height:44px; padding:8px 13px;
+  color:var(--ink,#f7f2e5); background:#23322d;
+  border:1px solid #a3874b; border-radius:10px;
+  font:700 12px/1.15 'DM Sans',system-ui,sans-serif; letter-spacing:.04em;
+  cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent;
+}
+.race-app-button svg { width:18px; height:18px; flex:none; }
+.race-app-button:hover { filter:brightness(1.15); }
+.race-app-button:active { transform:translateY(1px); }
+.race-app-button:focus-visible { outline:2px solid var(--gold,#ffd26e); outline-offset:2px; }
+.race-app-button[aria-pressed="true"] {
+  color:#132520; background:var(--gold,#ffd26e); border-color:#fff0bc;
+}
+.race-app-button[hidden] { display:none !important; }
+
+.race-app-hint {
+  flex:1 1 100%; margin:0; padding:6px 9px; min-height:0;
+  color:var(--ink,#f7f2e5); background:#182520;
+  border-left:3px solid var(--gold,#ffd26e); border-radius:6px;
+  font:600 11px/1.4 'DM Sans',system-ui,sans-serif;
+  overflow-wrap:anywhere;
+}
+.race-app-hint[hidden] { display:none !important; }
+
+/* Sideways phones: keep the focus on the road with a compact menu row.
+   The HUD and thumb zones reuse the existing short-height race-touch layout,
+   which keeps the centre corridor clear from 568x320 through 932x430. */
+@media (orientation: landscape) and (max-height: 500px) {
+  #touch-menu #mobile-display-actions { margin:6px 0; gap:0; }
+  #touch-menu #mobile-display-actions > .race-app-actions { margin:0; gap:6px; }
+  #touch-menu .race-app-button { padding:7px 10px; font-size:12px; }
+  #touch-menu .race-app-hint { padding:5px 8px; font-size:11px; }
+  .race-app-actions[data-race-app="pause"] { margin:8px 0 0; }
+}

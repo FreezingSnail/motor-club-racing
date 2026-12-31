@@ -1,0 +1,42 @@
+{
+  "name": "motor-club-racing",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "build:race": "node scripts/build-race.mjs",
+    "preview": "vite preview --host 0.0.0.0",
+    "test:driving": "node scripts/test-driving.mjs 90 --check",
+    "test:driving:ridge": "DRIVING_TRACK=ridge node scripts/test-driving.mjs 60 --check",
+    "test:driving:fps": "DRIVING_FPS=10 node scripts/test-driving.mjs 12 fps --check && DRIVING_FPS=30 node scripts/test-driving.mjs 12 fps --check && DRIVING_FPS=60 node scripts/test-driving.mjs 12 fps --check",
+    "test:driving:vectors": "node scripts/test-driving.mjs 1 vectors --check",
+    "test:driving:spin": "node scripts/test-driving.mjs 1 self",
+    "test:driving:promotion": "node --test scripts/driving-promotion.test.mjs",
+    "test:driving:grounding": "node scripts/test-trailer-grounding.mjs",
+    "test:driving:hitch": "node scripts/test-longhaul-hitch.mjs",
+    "test:driving:collision": "node scripts/test-vehicle-collision.mjs",
+    "test:driving:visuals": "node scripts/test-vehicle-visuals.mjs",
+    "test:driving:player": "node scripts/test-player-drift.mjs",
+    "test:driving:surface": "node scripts/test-surface.mjs",
+    "train:driving": "node scripts/train-driving.mjs 4 36000",
+    "test:driving:touge": "node scripts/test-touge-routes.mjs && node scripts/test-driving.mjs 1 routes",
+    "test:driving:akina": "DRIVING_TRACK=akina node scripts/test-driving.mjs 200 --check",
+    "train:driving:akina": "node scripts/train-driving.mjs 4 22000 --track=akina",
+    "test:driving:playground": "DRIVING_TRACK=playground node scripts/test-driving.mjs 90 --check",
+    "test:driving:endless": "DRIVING_TRACK=endless node scripts/test-driving.mjs 180 --check",
+    "train:driving:playground": "node scripts/train-driving.mjs 4 18000 --track=playground",
+    "test:race:feel": "node scripts/race-forces.test.mjs && node scripts/test-voltage.mjs && node scripts/test-close-follow.mjs && node scripts/test-race-fleet.mjs && node scripts/race-keyboard.test.mjs && node scripts/race-cornering.test.mjs && node scripts/race-input-timing.test.mjs",
+    "test:driving:fleet": "node scripts/test-fleet-handling.mjs",
+    "test:driving:presentation": "node scripts/test-driving-presentation.mjs",
+    "test:race:dynamics": "node --test scripts/race-setup.test.mjs scripts/race-chassis.test.mjs scripts/race-tires.test.mjs scripts/race-dynamics.test.mjs scripts/race-pace.test.mjs scripts/race-dynamics-driving.test.mjs scripts/race-reference.test.mjs",
+    "test:race:tracks": "node scripts/check-race-dynamics.mjs"
+  },
+  "dependencies": {
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "vite": "^7.1.0"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "score": 978.4776805678357,
+  "trial": 119,
+  "seed": 23087,
+  "completed": true,
+  "finishTime": 92.25000000001948,
+  "offCourseSeconds": 0,
+  "railSeconds": 1.8166666666666627,
+  "spinSeconds": 0,
+  "driftAngleAverage": 0.4551224958315801,
+  "driftSpeedAverage": 17.199869861740364,
+  "movingAverage": 22.71219590714683,
+  "lowSpeedSeconds": 0,
+  "policy": {
+    "lookahead": 1.4919821921270338,
+    "wide": 2.8052145659923555,
+    "angle": 0.7476770864799618,
+    "yaw": 0.25,
+    "speed": 18.98060993924737,
+    "pace": 1.25
+  }
+}

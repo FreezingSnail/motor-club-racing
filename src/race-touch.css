@@ -1,0 +1,256 @@
+/* Keep the canvas edge to edge. Only interactive content and instruments
+   move inwards for the notch, browser chrome and home indicator. */
+.race-touch {
+  --left:max(10px, env(safe-area-inset-left));
+  --right:max(10px, env(safe-area-inset-right));
+  --top:max(8px, env(safe-area-inset-top));
+  --bottom:max(14px, env(safe-area-inset-bottom));
+  padding:0;
+  overflow:hidden;
+  overscroll-behavior:none;
+  -webkit-user-select:none;
+  user-select:none;
+  -webkit-touch-callout:none;
+  -webkit-tap-highlight-color:transparent;
+}
+.race-touch #race {
+  position:relative;
+  max-width:none;
+  height:100vh;
+  height:100dvh;
+}
+.race-touch #race .driving-stage { height:100%; border:0; border-radius:0; }
+.race-touch .driving-hint, .race-touch .drive-inputs,
+.race-touch #race .driving-status { display:none !important; }
+.race-touch #race .drive-map-wrap {
+  top:var(--top); left:var(--left); transform:none;
+  width:clamp(98px,28vw,136px); border-radius:10px; padding:4px;
+}
+.race-touch .drive-map-title, .race-touch .drive-speedo-caption,
+.race-touch .drive-drift-legend, .race-touch .drive-drift-scale { display:none; }
+.race-touch .drive-map-meta { font-size:9px; letter-spacing:0; margin:1px; }
+.race-touch #race .drive-speedo {
+  top:var(--top); right:var(--right); transform:scale(.72); transform-origin:top right;
+}
+.race-touch #race .drive-tach {
+  top:calc(var(--top) + 88px); right:var(--right); transform:scale(.86); transform-origin:top right;
+}
+.race-touch #race .drive-drift {
+  top:calc(var(--top) + 125px); right:var(--right); transform:scale(.76); transform-origin:top right;
+  border-radius:8px;
+}
+.race-touch #race .event-cue:not([data-state=finished]) {
+  top:calc(var(--top) + 136px); left:50%; transform:translateX(-50%);
+}
+.race-touch .event-cue[data-state=ready] strong { font-size:11px; }
+.race-touch .event-cue[data-state=finished] button { min-height:44px; }
+
+.touch-menu-toggle, .touch-controls button {
+  appearance:none; color:var(--ink); background:#10201dd9;
+  border:1.5px solid #fff6; box-shadow:0 3px 10px #10181640, inset 0 -3px #0003;
+  font:italic 900 13px/1 system-ui,sans-serif; text-transform:uppercase;
+  touch-action:none; cursor:pointer;
+}
+.touch-menu-toggle {
+  position:absolute; left:50%; top:var(--top); transform:translateX(-50%);
+  display:flex; align-items:center; gap:8px; height:44px; border-radius:24px; padding:0 13px;
+}
+.touch-menu-toggle i {
+  width:15px; height:3px; transform:skew(-15deg); background:var(--gold);
+  box-shadow:0 -5px var(--gold),0 5px var(--gold);
+}
+.touch-controls {
+  position:absolute; left:var(--left); right:var(--right); bottom:var(--bottom);
+  pointer-events:none;
+  --pedal:clamp(66px,22vw,102px);
+  --height:clamp(68px,21vmin,94px);
+}
+.touch-steer, .touch-pedals {
+  position:absolute; bottom:0; display:grid; gap:7px;
+  grid-template-columns:repeat(2,minmax(0,1fr)); width:min(49%,calc(2 * var(--pedal) + 7px));
+}
+/* A continuous pad with a live rack indicator above the thumb. */
+.touch-steer {
+  left:0; gap:0; width:min(49%,240px); --lock:0;
+  border-radius:22px; background:#10201ded;
+  box-shadow:inset 0 0 0 1.5px #ffffff66,0 4px 12px #10181640;
+}
+.touch-steer span, .touch-steer i {
+  position:absolute; pointer-events:none; left:50%; transform:translateX(-50%);
+}
+.touch-steer span {
+  top:63%; transform:translate(-50%,-50%); white-space:nowrap;
+  font:italic 900 clamp(10px,2.9vmin,14px)/1 system-ui,sans-serif;
+  text-transform:uppercase; color:var(--gold);
+}
+.touch-steer i {
+  top:23%; width:76%; height:4px; border-radius:2px;
+  background:linear-gradient(to right,#fff5 49%,var(--ink) 49% 51%,#fff5 51%);
+}
+.touch-steer i::after {
+  content:''; position:absolute; top:50%; left:calc(50% + var(--lock) * 50%);
+  transform:translate(-50%,-50%); width:14px; height:14px; border-radius:50%;
+  background:var(--gold); box-shadow:0 0 0 3px #ffd26e33;
+}
+.touch-controls .touch-steer button {
+  height:calc(var(--height) + 20px); border:0; background:none; box-shadow:none;
+  padding-top:calc(var(--height) * .32); justify-content:start; padding-left:16px;
+  border-radius:22px 0 0 22px;
+}
+.touch-controls .touch-steer [data-drive=right] {
+  border-radius:0 22px 22px 0; justify-content:end; padding:calc(var(--height) * .32) 16px 0 0;
+}
+.touch-controls .touch-steer button[aria-pressed=true] { background:#ffd26e33; box-shadow:none; transform:none; }
+.touch-controls .touch-steer button[aria-pressed=true]::before { border-color:var(--gold); }
+.touch-steer.steer-buttons button { box-shadow:inset 0 0 0 1px #ffffff55; }
+.touch-steer.steer-buttons span { background:#10201d; padding:5px; border-radius:6px; }
+
+.touch-pedals { right:0; }
+.touch-controls button {
+  pointer-events:auto; display:grid; place-content:center; gap:4px; min-width:0;
+  padding:0; height:var(--height); border-radius:20px;
+  font-size:clamp(12px,3.4vmin,16px);
+}
+.touch-steer button::before {
+  content:''; width:12px; height:12px; border:solid var(--ink); border-width:4px 4px 0 0;
+  transform:translateX(3px) rotate(-135deg);
+}
+.touch-steer [data-drive=right]::before { transform:translateX(-3px) rotate(45deg); }
+.touch-controls [data-drive=handbrake], .touch-controls [data-drive=boost] {
+  height:clamp(46px,13vmin,58px); font-size:clamp(9px,2.65vmin,12px); border-radius:14px;
+}
+.touch-controls [data-drive=boost][hidden] { display:none; }
+.touch-controls [data-drive=boost][hidden] + [data-drive=handbrake] { grid-column:1/-1; }
+.touch-controls [data-drive=brake] { border-color:#ff9c83; color:#ffb49c; }
+.touch-controls small { font:700 9px/1 system-ui,sans-serif; color:var(--ink); }
+.touch-controls [data-drive=throttle] {
+  background:#ffd26ef0; border-color:#fff0bc; color:#182821; font-size:20px;
+}
+.touch-controls [data-drive=throttle] small { color:inherit; }
+.touch-controls button[aria-pressed=true] {
+  background:#fff4cd; color:#101816; border-color:white;
+  box-shadow:0 0 0 3px #ffd26e80;
+}
+.touch-controls button[aria-pressed=true]::before { border-color:#101816; }
+.touch-controls [data-drive=brake][aria-pressed=true] { background:#ff977a; }
+.touch-controls [aria-pressed=true] small { color:inherit; }
+
+.touch-guide { margin-top:10px; border-top:1px solid var(--line); }
+.touch-guide label { display:flex; align-items:center; gap:8px; min-height:44px; color:var(--gold); font-weight:700; }
+.touch-guide input { width:20px; height:20px; accent-color:var(--gold); flex:none; }
+.touch-guide p { margin:0 0 5px; font-size:13px; color:var(--muted); }
+
+/* A native dialog traps focus while the race is paused. */
+#touch-menu {
+  width:min(650px,calc(100% - var(--left) - var(--right)));
+  max-height:calc(100dvh - var(--top) - var(--bottom) - 12px);
+  padding:12px; background:#101816f7; color:var(--ink);
+  border:1px solid #53655d; border-radius:18px; overscroll-behavior:contain;
+}
+#touch-menu::backdrop { background:#060c0ba8; }
+.touch-done {
+  position:absolute; right:12px; top:12px; height:44px; padding:0 16px;
+  color:var(--gold); background:#23322d; border:1px solid #a3874b; border-radius:9px;
+  font:700 15px system-ui,sans-serif;
+}
+#touch-menu .race-header { flex-wrap:wrap; gap:8px; padding:0; height:auto; }
+#touch-menu h1 { width:calc(100% - 128px); line-height:44px; font-size:18px; }
+#touch-menu .event-modes { flex:auto; margin:0; padding:0; }
+#touch-menu .race-tools { width:auto; flex:auto; flex-wrap:wrap; }
+#touch-menu .race-header button { flex:auto; min-height:44px; padding:6px 9px; font-size:12px; }
+#touch-menu .drive-actions {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; margin:10px 0;
+}
+#touch-menu .drive-actions .drive-vehicle-label {
+  grid-column:1/-1; min-height:44px; min-width:0; padding:4px 8px;
+}
+#touch-menu .drive-vehicle-label select { font-size:16px; text-align:right; }
+#touch-menu .drive-actions .drive-reset { grid-column:span 1; min-height:44px; padding:5px; }
+#touch-menu .race-panel:not([hidden]) { font-size:11px; }
+#touch-menu .race-panel details { display:none; }
+
+@media (max-height:500px) {
+  .race-touch #race .event-cue:not([data-state=finished]) { top:calc(var(--top) + 50px); }
+  .race-touch #race .drive-map-wrap { width:110px; }
+  .race-touch #race .drive-drift { top:var(--top); right:calc(var(--right) + 94px); }
+  .race-touch #race .drive-tach { top:calc(var(--top) + 56px); right:calc(var(--right) + 94px); }
+  .race-touch #race .event-cue[data-state=finished] { padding:12px; top:56%; }
+  .race-touch #race .event-cue[data-state=finished] button { margin-top:8px; }
+  #touch-menu .touch-menu-head {
+    position:sticky; top:-12px; z-index:1;
+    margin:-12px -12px 0; padding:12px 12px 6px; background:#101816;
+  }
+  #touch-menu .race-header::before, #touch-menu h1 { display:none; }
+  #touch-menu .race-header { margin-right:88px; }
+}
+@media (max-height:500px) and (max-width:560px) {
+  .race-touch #race .drive-drift { display:none; }
+  .race-touch #race .drive-tach { top:calc(var(--top) + 86px); right:var(--right); }
+}
+
+.touch-position {
+  position:absolute; left:50%; top:calc(var(--top) + 49px); transform:translateX(-50%);
+  background:#10201ded; color:var(--gold); padding:5px 8px; border-radius:9px;
+  font:800 12px/1.3 system-ui,sans-serif; font-variant-numeric:tabular-nums;
+  text-align:center; white-space:pre; pointer-events:none;
+}
+@media (max-width:400px) {
+  .touch-position { font-size:10px; padding:4px; }
+}
+@media (max-width:355px) {
+  .touch-position { top:calc(var(--top) + 132px); }
+}
+@media (max-width:380px) {
+  .race-touch .drive-map-meta { flex-direction:column; align-items:center; }
+  #touch-menu .drive-actions .drive-vehicle-label {
+    flex-direction:column; align-items:stretch; gap:0; font-size:9px;
+  }
+  #touch-menu .drive-vehicle-label select { text-align:left; width:100%; }
+}
+@media (min-height:501px) and (max-width:530px) {
+  .race-touch #race .drive-drift { top:calc(var(--top) + 188px); }
+}
+
+.race-touch #garage {
+  width:min(980px,calc(100% - var(--left) - var(--right)));
+  max-height:calc(100dvh - var(--top) - var(--bottom));
+  overscroll-behavior:contain;
+}
+.race-touch #garage .garage-close { min-width:44px; min-height:44px; }
+.race-touch #garage .garage-list button, .race-touch #garage .garage-start button { min-height:44px; }
+@media (max-height:500px) and (min-width:530px) {
+  .race-touch .garage-head { padding:0 12px; }
+  .race-touch .garage-layout { display:grid; grid-template-columns:clamp(136px,23vw,192px) minmax(0,1fr); }
+  .race-touch .garage-list { display:block; padding:5px; }
+  .race-touch #garage .garage-list button {
+    width:100%; gap:4px; padding:4px; font-size:12px; white-space:normal;
+  }
+  .race-touch .garage-detail {
+    padding:8px; display:grid; gap:5px 8px; align-items:center;
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  }
+  .race-touch .garage-detail h2 { font-size:18px; margin:0; }
+  .race-touch .garage-type { font-size:10px; letter-spacing:.06em; }
+  .race-touch .garage-stage { grid-column:1; grid-row:1/5; height:100%; min-height:148px; }
+  .race-touch .garage-specs, .race-touch .garage-ratings { margin:0; gap:4px; }
+  .race-touch .garage-specs dd { font-size:12px; }
+  .race-touch .garage-specs dt, .race-touch .garage-ratings label { font-size:10px; }
+  .race-touch .garage-start { grid-column:1/-1; margin:0; padding:4px 0 0; gap:5px; flex-wrap:nowrap; }
+  .race-touch .garage-feature { width:auto; font-size:12px; }
+  .race-touch #garage .garage-start button { padding:6px 8px; font-size:12px; }
+}
+@media (max-height:500px) and (max-width:735px) {
+  .race-touch .garage-feature { display:none; }
+  .race-touch #garage .garage-start button { flex:auto; }
+}
+@media (max-height:720px) and (max-width:430px) {
+  .race-touch .garage-head { padding:0 10px; }
+  .race-touch .garage-list { padding:5px; }
+  .race-touch .garage-detail { padding:10px; }
+  .race-touch .garage-detail h2 { font-size:21px; margin:2px 0 6px; }
+  .race-touch .garage-stage { height:28dvh; }
+  .race-touch .garage-specs, .race-touch .garage-ratings { margin:9px 0; gap:6px; }
+  .race-touch .garage-start { padding-top:8px; margin-top:10px; flex-wrap:nowrap; }
+  .race-touch .garage-feature { display:none; }
+  .race-touch #garage .garage-start button { padding:6px; flex:auto; }
+}

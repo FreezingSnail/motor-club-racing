@@ -1,0 +1,9 @@
+node_modules/
+dist/
+dist-sol/
+.vite/
+training/*.json
+docs/experiments/**/traces.json
+*.log
+.DS_Store
+*.swp
