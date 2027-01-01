@@ -31,7 +31,9 @@
     "test:driving:fleet": "node scripts/test-fleet-handling.mjs",
     "test:driving:presentation": "node scripts/test-driving-presentation.mjs",
     "test:race:dynamics": "node --test scripts/race-setup.test.mjs scripts/race-chassis.test.mjs scripts/race-tires.test.mjs scripts/race-dynamics.test.mjs scripts/race-pace.test.mjs scripts/race-dynamics-driving.test.mjs scripts/race-reference.test.mjs",
-    "test:race:tracks": "node scripts/check-race-dynamics.mjs"
+    "test:race:tracks": "node scripts/check-race-dynamics.mjs",
+    "import:porsche959": "node scripts/import-porsche-959.mjs",
+    "test:porsche959": "node --test scripts/porsche959.test.mjs scripts/race-reference.test.mjs"
   },
   "dependencies": {
     "three": "^0.180.0"

@@ -18,9 +18,9 @@ const P={
   arctic88:Object.freeze({muFront:2.36,muRear:2.5,drag:.001,brakeForce:10.7,engineForce:9.1,frontPower:.56,wheelbase:2.43,rearAxle:1.3608,frontAxle:1.0692,cgHeight:.48}),
 };
 const IDS=['mbattack','nsorchid','toyota','lotus','arctic88'];
-const TUNE_SCALARS=['spring','bump','rebound','bars','balance','ride','camber','toe','frontAero','rearAero','diff','coast','finalDrive','brakeBias','pressure','psi'];
+const TUNE_SCALARS=['spring','bump','rebound','bars','balance','ride','camber','toe','frontAero','rearAero','diff','coast','finalDrive','turbo','brakeBias','pressure','psi'];
 const TUNE_ALL=['spring','bump','rebound','bars','balance','ride','camber','toe',
-  'frontAero','rearAero','diff','coast','finalDrive','gears','brakeBias','pressure','compound','psi'];
+  'frontAero','rearAero','diff','coast','finalDrive','turbo','gears','brakeBias','pressure','compound','psi'];
 const near=(a,b,tol=1e-9,msg='')=>assert.ok(Math.abs(a-b)<=tol,`${msg} ${a} != ${b} (tol ${tol})`);
 const setupFor=(id,preset='factory',aids=defaultAids())=>buildSetup(id,P[id],tunePreset(id,preset),aids);
 const effective=(setup,surface)=>{
@@ -29,7 +29,7 @@ const effective=(setup,surface)=>{
 };
 
 test('TUNE_FIELDS exposes every numeric scalar control with shared bounds',()=>{
-  assert.equal(TUNE_FIELDS.length,16);
+  assert.equal(TUNE_FIELDS.length,17);
   assert.deepEqual(TUNE_FIELDS.map(f=>f.key).sort(),[...TUNE_SCALARS].sort());
   const tuneKeys=Object.keys(defaultTune('mbattack')).sort();
   const numericScalarKeys=tuneKeys.filter(k=>typeof defaultTune('mbattack')[k]==='number').sort();

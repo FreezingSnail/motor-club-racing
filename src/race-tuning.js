@@ -723,7 +723,16 @@ function telemetryLines(t) {
       (setup && Number.isFinite(Number(setup.drag)) ? ' · drag ' + telemetryFraction(setup.drag, 3) : '')
     : '—';
 
-  return { drive, loads, slip, travel, interventions, aero };
+  const psi = Number(t.boostPsi);
+  const maxPsi = Number(t.boostMaxPsi);
+  const boostNorm = Number(t.boost);
+  const boostText = Number.isFinite(psi)
+    ? (psi >= 0 ? '+' : '') + psi.toFixed(1) + ' psi' +
+      (Number.isFinite(maxPsi) && maxPsi > 0 ? ' / +' + maxPsi.toFixed(1) : '') +
+      ' · ' + (Number(t.antiLag) > .08 ? 'anti-lag' : Number(t.turboSize) > 1.05 ? 'big turbo' : Number(t.turboSize) < .95 ? 'small turbo' : 'boost ' + Math.round(Math.max(0, boostNorm || 0) * 100) + '%')
+    : '—';
+
+  return { drive, loads, slip, travel, interventions, aero, boost: boostText };
 }
 
 export function mountRaceHud({ viewer, race, dynamics, vehicleSelect, touch }) {
@@ -742,6 +751,7 @@ export function mountRaceHud({ viewer, race, dynamics, vehicleSelect, touch }) {
     for (const [key, label] of [
       ['drive', 'Drive'], ['loads', 'Wheel load'], ['slip', 'Slip'],
       ['travel', 'Travel'], ['interventions', 'Interventions'], ['aero', 'Aero'],
+      ['boost', 'Boost'],
     ]) {
       const row = make('div');
       const dd = make('dd', null, '—');

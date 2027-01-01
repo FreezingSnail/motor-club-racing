@@ -246,6 +246,11 @@ function foundry(kit){
       marker(kit,start,side,'SLIDE',black,mint);
       marker(kit,end,side,'EXIT',black,amber);
       for(let i=start;i<end-.003;i+=.006) band(i,i+.003,side*12-.18,side*12+.18,.035,mint);
+      for(let i=start+.008;i<end-.004;i+=.022){
+        const p=at(i,side*(track.wall+.9));
+        box(p,0,1.25,0,.32,2.5,.32,mint,0,0,0,true);
+        box(p,0,2.62,0,.46,.34,1.35,amber,0,0,0,true);
+      }
     }
   }
   // Outside initiation boxes followed by inside clips and a wide exit.

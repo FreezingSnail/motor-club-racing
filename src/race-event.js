@@ -11,6 +11,11 @@ export function createRaceEvent() {
   const records = new Map();
   let state, track, key, gates, nextGate, start, previous, turns, frontier;
   let remaining, points, chain, grace, length, rejectedLaps;
+  let combo, comboSide, comboAt, comboSeq, bestCombo, comboBonus;
+
+  function breakCombo() {
+    combo = comboSide = comboAt = 0;
+  }
 
   function reset({ mode, track: course, vehicle, assist, rivals }) {
     track = course;
@@ -24,11 +29,13 @@ export function createRaceEvent() {
       laps:race && !track.pass && length < 4000 ? 2 : 1,
       elapsed:0, place:grid, total:grid, score:0, multiplier:1,
       bestScore:0, inZone:false, practice:race && !rivals, aiPractice:false,
-      missedGate:false,
+      missedGate:false, combo:0, bestCombo:0, comboBonus:0, comboEvent:null,
     };
     gates = track.id === 'outback' ? 8 : 16;
     nextGate = 1;
     rejectedLaps = start = previous = turns = frontier = remaining = points = chain = grace = 0;
+    breakCombo();
+    comboSeq = bestCombo = comboBonus = 0;
     if (!race) {
       key = ['comfyrv.drift.v1',track.id,vehicle,assist,track.recordVersion].join('.');
       state.bestScore = records.get(key) ?? 0;
@@ -57,7 +64,7 @@ export function createRaceEvent() {
     return true;
   }
 
-  function drift({ dt, progress, speed, forwardSpeed, slide, onRoad, contact, airborne }, distance, travel) {
+  function drift({ dt, progress, speed, forwardSpeed, slide, signedSlide, onRoad, contact, airborne }, distance, travel) {
     state.inZone = track.id === 'industrial' &&
       track.driftZones.some(([a,b]) => progress >= a && progress < b);
     // Consume route distance even while driving straight. Replaying a turn
@@ -66,18 +73,47 @@ export function createRaceEvent() {
     frontier += fresh;
     if (contact || !onRoad || airborne || forwardSpeed <= 0 || travel < 0 || slide > 1.3) {
       grace = 0;
+      breakCombo();
     } else if (fresh > 0 && travel < .025 && speed > 6 && slide > .2) {
       // Limit credit to the new stretch of road, even on a near-stationary spin.
       const seconds = Math.min(dt * fresh / travel, fresh * length / speed);
       chain += seconds;
       grace = .8;
-      state.multiplier = Math.min(5, 1 + Math.floor(chain / 2));
+      const side = Number.isFinite(signedSlide) && Math.abs(signedSlide) > .22
+        ? Math.sign(signedSlide) : 0;
+      let transition = false;
+      if (side && !comboSide) {
+        comboSide = side;
+        comboAt = chain;
+      } else if (side && side !== comboSide && chain - comboAt >= .4) {
+        combo = Math.min(9, combo + 1);
+        comboSide = side;
+        comboAt = chain;
+        transition = true;
+      }
+      // Side transitions bank a multiplier kick and a bonus on the new stretch.
+      state.multiplier = Math.min(5, 1 + Math.floor(chain / 2) + Math.min(2, Math.floor(combo / 2)));
       points += seconds * speed * slide * state.multiplier * (state.inZone ? 2 : 1);
+      if (transition) {
+        const bonus = Math.round((100 + combo * 50) * state.multiplier * (state.inZone ? 2 : 1));
+        points += bonus;
+        comboBonus += bonus;
+        bestCombo = Math.max(bestCombo, combo);
+        state.combo = combo;
+        state.bestCombo = bestCombo;
+        state.comboBonus = comboBonus;
+        state.comboEvent = {
+          id: ++comboSeq, combo, bonus, multiplier: state.multiplier,
+          zone: state.inZone, side: side > 0 ? 'L' : 'R',
+        };
+      }
       state.score = Math.floor(points);
     } else grace -= dt;
     if (grace <= 0) {
       chain = 0;
       state.multiplier = 1;
+      state.combo = 0;
+      breakCombo();
     }
   }
 
@@ -124,6 +160,10 @@ export function createRaceEvent() {
       if (track.closed && state.mode === 'drift') {
         frontier = points = chain = grace = state.score = 0;
         state.multiplier = 1;
+        breakCombo();
+        bestCombo = comboBonus = 0;
+        state.combo = state.bestCombo = state.comboBonus = 0;
+        state.comboEvent = null;
       }
       return;
     }

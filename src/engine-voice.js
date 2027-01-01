@@ -6,6 +6,12 @@ const profiles={
   lotus:{label:'Twin-turbo V8',header:[0,90,180,270,360,450,540,630],paths:[0,.00015,.0003,.00044,.00059,.00074,.00089,.00105],pipe:.72,edge:1.42,bank:[1,.94,1.07,.91,1.03,.95,1.1,.93]},
   toyota:{label:'Twin-turbo inline-six',header:[0,120,240,360,480,600],paths:[0,.00042,.00085,.00012,.00055,.00098],pipe:1.35,edge:.77,bank:[1,.92,1.08,.95,1.03,.9]},
   xtbase85:{label:'Turbo inline-four',header:[0,180,360,540],paths:[0,.0006,.0012,.0018],pipe:1,edge:1},
+  // 2.85 L twin-turbo flat-six, firing 1-6-3-2-5-4 (0-based 0-5-2-1-4-3).
+  p959stock:{label:'Sequential twin-turbo flat-six',header:[0,300,120,60,240,480],paths:[0,.00024,.00048,.00072,.00096,.0012],pipe:.88,edge:.92,bank:[1,.92,1.06,.94,1.02,.9]},
+  p959attack:{label:'Big-turbo flat-six',header:[0,300,120,60,240,480],paths:[0,.00016,.00032,.00048,.00064,.0008],pipe:.68,edge:1.14,bank:[1,.88,1.1,.91,1.05,.87]},
+  p959dakar:{label:'Works rally twin-turbo flat-six',header:[0,300,120,60,240,480],paths:[0,.0003,.0006,.0009,.0012,.0015],pipe:.95,edge:.84,bank:[1,.94,1.05,.93,1.02,.91]},
+  p959midnight:{label:'Big twin-scroll flat-six',header:[0,300,120,60,240,480],paths:[0,.00014,.00028,.00042,.00056,.0007],pipe:.70,edge:1.12,bank:[1,.89,1.09,.93,1.04,.89]},
+  p959lemans:{label:'Endurance twin-turbo flat-six',header:[0,300,120,60,240,480],paths:[0,.00022,.00044,.00066,.00088,.0011],pipe:.80,edge:1.0,bank:[1,.92,1.07,.93,1.03,.9]},
 };
 const fallback={label:'Naturally aspirated V8',header:[],paths:[],pipe:1,edge:1};
 export function engineDescriptor(id){return profiles[id]||fallback;}

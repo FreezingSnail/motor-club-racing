@@ -42,6 +42,7 @@ html:has(.race-page) { background:#101816; }
 #race .drive-vehicle-label small { display:none; }
 #race .drive-vehicle-label:has(.drive-vehicle) { order:-3; }
 #race .drive-vehicle-label:has(.drive-course) { order:-2; }
+#race .drive-vehicle-label:has(.drive-condition),
 #race .drive-vehicle-label:has([aria-label="Driving assist"]) { order:-1; }
 #race .drive-reset[aria-pressed=true] { color:var(--gold); border-color:#a3874b; }
 #race .drive-reset:not([aria-pressed]) { color:#21251e; background:var(--gold); }
@@ -57,6 +58,22 @@ html:has(.race-page) { background:#101816; }
   color:var(--ink); background:#202e29; border-radius:7px; padding:10px 14px;
 }
 #race .race-panel details { color:var(--gold); }
+.ghost-controls { display:flex; align-items:center; gap:8px; margin-left:auto; }
+.ghost-toggle {
+  appearance:none; display:inline-flex; align-items:center; gap:6px;
+  min-height:28px; padding:5px 8px; cursor:pointer;
+  color:var(--ink); background:#23322d; border:1px solid #6c8d9b; border-radius:6px;
+  font:700 10px/1 'DM Sans',system-ui,sans-serif; letter-spacing:.07em;
+  text-transform:uppercase; white-space:nowrap;
+}
+.ghost-toggle:hover { filter:brightness(1.18); }
+.ghost-toggle:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
+.ghost-toggle[aria-pressed="true"] { color:#10262d; background:#9be8ff; border-color:#9be8ff; }
+.ghost-toggle[aria-pressed="false"] { color:var(--muted); }
+.ghost-toggle kbd {
+  padding:2px 3px; border:1px solid currentColor; border-radius:3px; opacity:.72;
+  font:700 8px/1 'DM Sans',system-ui,sans-serif; letter-spacing:0;
+}
 #race .race-panel output { color:var(--muted); }
 #race .driving-status { order:2; color:var(--muted); margin:0; font-size:11px; }
 @media(max-width:1100px) {
@@ -102,12 +119,22 @@ html:has(.race-page) { background:#101816; }
   width:100%; min-height:38px; border:0; background:none; padding:8px; }
 .garage-list span { color:#869e92; font-size:10px; font-variant-numeric:tabular-nums; }
 #garage button[aria-pressed=true] { color:var(--gold); background:#34433b; }
+#garage .garage-list button.garage-group-header { width:100%; margin:6px 0 2px; padding:8px;
+  border-top:1px solid var(--line); border-bottom:1px solid var(--line);
+  color:var(--gold); font-size:11px; font-weight:800; letter-spacing:.12em; }
+#garage .garage-list button.garage-group-header small { margin-left:auto; color:#869e92; font-size:10px; }
+#garage .garage-list button.garage-group-header::after { content:'▾'; margin-left:8px; font-size:10px; color:#869e92; }
+#garage .garage-list button.garage-group-header[aria-expanded=false]::after { content:'▸'; }
+#garage .garage-list button.garage-variant { padding-left:20px; font-size:13px; }
 .garage-detail { padding:clamp(14px,2vw,30px); min-width:0; }
 .garage-detail h2 { font:italic 900 clamp(24px,3vw,38px)/1.15 system-ui,sans-serif; margin:4px 0 12px; letter-spacing:-.04em; }
 .garage-stage { position:relative; height:clamp(220px,36vh,385px); overflow:hidden; border-radius:8px;
   background:radial-gradient(ellipse at center,#768e83,#465d55 60%,#293a37); }
 .garage-stage canvas { width:100%; height:100%; display:block; touch-action:none; cursor:grab; }
 #garage .garage-spin { position:absolute; bottom:8px; right:8px; padding:6px; font-size:10px; }
+.garage-livery { display:flex; align-items:center; gap:10px; margin:8px 0 12px; color:var(--muted); font-size:11px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; }
+.garage-livery select { flex:1; max-width:210px; padding:6px 8px; border:1px solid #53655d; border-radius:6px; background:#16221e; color:var(--ink); font:600 13px system-ui,sans-serif; }
+.garage-livery[hidden] { display:none; }
 .garage-specs,.garage-ratings { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
 .garage-specs dt,.garage-ratings label { color:var(--muted); font-size:12px; }
 .garage-specs dd { margin:2px 0; font:bold clamp(14px,2vw,21px) system-ui,sans-serif; }
@@ -136,6 +163,56 @@ html:has(.race-page) { background:#101816; }
 }
 @media(max-width:380px) { .race-header h1 { font-size:15px; } .race-header::before { width:20px; } }
 
+#legends { width:min(680px,calc(100vw - 32px)); max-height:min(84dvh,720px); padding:0; border:1px solid var(--line); border-radius:10px; background:#16211d; color:var(--ink); box-shadow:0 18px 60px #0009; overflow:hidden; }
+#legends::backdrop { background:#07100dcc; }
+.legends-head { display:flex; align-items:center; gap:10px; padding:12px 16px; border-bottom:1px solid var(--line); }
+.legends-head strong { font:italic 900 20px/1.1 system-ui,sans-serif; text-transform:uppercase; }
+.legends-head small { color:var(--gold); font-size:11px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; }
+#legends .legends-close { margin-left:auto; font-size:22px; background:none; border:none; padding:4px 8px; }
+.legends-body { max-height:calc(min(84dvh,720px) - 58px); overflow:auto; padding:14px 16px 16px; }
+.legends-intro { margin:0 0 12px; color:var(--muted); font-size:13px; }
+.legends-list { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+.legends-stage { display:grid; grid-template-columns:1fr auto; gap:2px 12px; align-items:center; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:#101916; }
+.legends-stage.is-locked { opacity:.48; }
+.legends-stage.is-complete { border-color:#3d6b55; }
+.legends-stage-title { display:flex; align-items:center; gap:8px; }
+.legends-stage-title span { color:#869e92; font-size:10px; font-variant-numeric:tabular-nums; }
+.legends-stage-title b { font:800 15px system-ui,sans-serif; }
+.legends-stage-title em { color:var(--gold); font-size:9px; font-style:normal; font-weight:800; letter-spacing:.1em; }
+.legends-stage-meta { grid-column:1; margin:0; color:var(--gold); font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; }
+.legends-stage-detail { grid-column:1; margin:0; color:var(--muted); font-size:12px; }
+.legends-stage-best { grid-column:1; margin:0; color:#cfe0d6; font-size:11px; min-height:0; }
+.legends-stage-best:empty { display:none; }
+.legends-start { grid-column:2; grid-row:1 / span 4; min-height:38px; padding:8px 14px; border:1px solid var(--gold); border-radius:6px; background:var(--gold); color:#132520; font-weight:800; font-size:12px; }
+.legends-start:disabled { border-color:#40514a; background:#1e2c27; color:#7d8f86; }
+.legends-foot { display:flex; align-items:center; gap:10px; margin-top:12px; }
+.legends-status { margin:0; color:var(--muted); font-size:12px; }
+#legends .legends-reset { margin-left:auto; padding:6px 10px; border:1px solid #53655d; border-radius:6px; background:#23322d; color:var(--ink); font:700 11px system-ui,sans-serif; }
+.legends-toast { position:absolute; left:50%; bottom:22px; transform:translateX(-50%); display:flex; align-items:center; gap:10px; padding:10px 14px; border:1px solid var(--gold); border-radius:8px; background:#101916f2; color:var(--ink); box-shadow:0 8px 26px #0008; z-index:4; }
+.legends-toast[hidden] { display:none; }
+.legends-toast strong { color:var(--gold); font:800 12px system-ui,sans-serif; letter-spacing:.06em; text-transform:uppercase; }
+.legends-toast span { color:#d8d3c1; font-size:12px; }
+.legends-toast button { padding:5px 10px; border:1px solid var(--gold); border-radius:5px; background:var(--gold); color:#132520; font:800 11px system-ui,sans-serif; }
+
+.drift-combo {
+  position:absolute; top:25%; left:50%; transform:translate(-50%,-50%);
+  pointer-events:none; text-align:center; text-transform:uppercase; z-index:3;
+  padding:7px 14px 8px; border:1px solid var(--gold); border-radius:8px;
+  background:#101816e8; box-shadow:0 6px 18px #0006;
+}
+.drift-combo[hidden] { display:none; }
+.drift-combo strong { display:block; color:var(--gold); font:italic 900 22px/1.1 system-ui,sans-serif; letter-spacing:.02em; }
+.drift-combo span { display:block; margin-top:3px; color:var(--ink); font:700 10px/1.2 'DM Sans',system-ui,sans-serif; letter-spacing:.1em; }
+.drift-combo[data-zone=true] { border-color:#70ffda; box-shadow:0 0 20px #70ffda66,0 6px 18px #0006; }
+.drift-combo[data-zone=true] strong { color:#70ffda; }
+.drift-combo.pop { animation:drift-combo-pop .34s ease-out; }
+@keyframes drift-combo-pop {
+  0% { transform:translate(-50%,-50%) scale(.72); opacity:.2; }
+  60% { transform:translate(-50%,-50%) scale(1.08); opacity:1; }
+  100% { transform:translate(-50%,-50%) scale(1); opacity:1; }
+}
+#race.drift-zone .race-panel { box-shadow:inset 0 0 0 1px #70ffda,0 0 18px #70ffda44; }
+#race.drift-zone .drive-drift { border-color:#70ffda; box-shadow:0 0 16px #70ffda55; }
 .event-cue {
   position:absolute; top:12%; left:50%; transform:translate(-50%,-50%);
   pointer-events:none; text-align:center; white-space:nowrap; text-transform:uppercase;

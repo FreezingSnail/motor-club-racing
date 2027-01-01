@@ -20,6 +20,7 @@ const FIELD_DEFS = [
   ['diff','Power diff lock','Drivetrain',0,1,.05,'lock','Power-on locking from open to locked.'],
   ['coast','Coast diff lock','Drivetrain',0,1,.05,'lock','Off-throttle locking from open to locked.'],
   ['finalDrive','Final drive','Drivetrain',.8,1.25,.01,'×','Higher values shorten every gear.'],
+  ['turbo','Turbo size','Drivetrain',.6,1.4,.1,'×','Smaller turbos spool faster with less top-end, larger turbos spool slower with more peak torque and boost.'],
   ['brakeBias','Brake bias','Brakes',.5,.78,.01,'front fraction','Front share of service brake demand.'],
   ['pressure','Brake pressure','Brakes',.75,1.25,.01,'×','Brake force multiplier. Scales peak service deceleration.'],
   ['psi','Tire pressure','Tires',20,42,.5,'psi','Cold tire pressure. Dry grip peaks near 36 psi and loose grip works best around 30 psi.'],
@@ -36,7 +37,7 @@ export const AID_KEYS = Object.freeze(['abs','traction','stability','steering','
 
 const TUNE_KEYS = Object.freeze([
   'spring','bump','rebound','bars','balance','ride','camber','toe',
-  'frontAero','rearAero','diff','coast','finalDrive','gears',
+  'frontAero','rearAero','diff','coast','finalDrive','turbo','gears',
   'brakeBias','pressure','compound','psi',
 ]);
 
@@ -54,7 +55,7 @@ const BASE_SPECS = Object.freeze({
     factory: Object.freeze({
       spring:1, bump:1, rebound:1, bars:1, balance:.60, ride:0,
       camber:-.5, toe:.06, frontAero:.192, rearAero:.128, diff:.45, coast:.25,
-      finalDrive:1, gears:Object.freeze(sixOnes()), brakeBias:.68, pressure:1,
+      finalDrive:1, gears:Object.freeze(sixOnes()), turbo:1, brakeBias:.68, pressure:1,
       compound:'slick', psi:27,
     }),
   }),
@@ -63,7 +64,7 @@ const BASE_SPECS = Object.freeze({
     factory: Object.freeze({
       spring:1, bump:1.05, rebound:1.05, bars:1, balance:.50, ride:0,
       camber:-2.4, toe:.04, frontAero:.09, rearAero:.05, diff:.60, coast:.60,
-      finalDrive:1, gears:Object.freeze(sixOnes()), brakeBias:.62, pressure:1,
+      finalDrive:1, gears:Object.freeze(sixOnes()), turbo:1, brakeBias:.62, pressure:1,
       compound:'slick', psi:36,
     }),
   }),
@@ -72,7 +73,7 @@ const BASE_SPECS = Object.freeze({
     factory: Object.freeze({
       spring:1, bump:.85, rebound:.85, bars:1, balance:.56, ride:.03,
       camber:-.8, toe:.10, frontAero:.05, rearAero:.05, diff:.65, coast:.40,
-      finalDrive:1.05, gears:Object.freeze(sixOnes()), brakeBias:.60, pressure:1,
+      finalDrive:1.05, gears:Object.freeze(sixOnes()), turbo:1, brakeBias:.60, pressure:1,
       compound:'gravel', psi:30,
     }),
   }),
@@ -81,7 +82,7 @@ const BASE_SPECS = Object.freeze({
     factory: Object.freeze({
       spring:1, bump:1, rebound:1, bars:1, balance:.47, ride:0,
       camber:-1.8, toe:.04, frontAero:.20, rearAero:.14, diff:.55, coast:.55,
-      finalDrive:1.02, gears:Object.freeze(sixOnes()), brakeBias:.57, pressure:1.02,
+      finalDrive:1.02, gears:Object.freeze(sixOnes()), turbo:1, brakeBias:.57, pressure:1.02,
       compound:'road', psi:32,
     }),
   }),
@@ -90,8 +91,53 @@ const BASE_SPECS = Object.freeze({
     factory: Object.freeze({
       spring:1, bump:.95, rebound:.95, bars:1, balance:.55, ride:.01,
       camber:-1.2, toe:.08, frontAero:.06, rearAero:.05, diff:.70, coast:.45,
-      finalDrive:1.02, gears:Object.freeze(sixOnes()), brakeBias:.60, pressure:1,
+      finalDrive:1.02, gears:Object.freeze(sixOnes()), turbo:1, brakeBias:.60, pressure:1,
       compound:'snow', psi:30,
+    }),
+  }),
+  p959stock: Object.freeze({
+    halfTrack:.774, frequency:2.3, rollGradient:.70, travel:.11,
+    factory: Object.freeze({
+      spring:1, bump:1, rebound:1, bars:1, balance:.55, ride:0,
+      camber:-1.6, toe:.06, frontAero:.08, rearAero:.08, diff:.45, coast:.35,
+      finalDrive:1, gears:Object.freeze(sixOnes()), turbo:1, brakeBias:.62, pressure:1,
+      compound:'road', psi:34,
+    }),
+  }),
+  p959attack: Object.freeze({
+    halfTrack:.888, frequency:2.9, rollGradient:.48, travel:.06,
+    factory: Object.freeze({
+      spring:1, bump:1.05, rebound:1.05, bars:1, balance:.56, ride:-.01,
+      camber:-2.8, toe:.04, frontAero:.28, rearAero:.30, diff:.55, coast:.40,
+      finalDrive:1.04, gears:Object.freeze(sixOnes()), turbo:1, brakeBias:.58, pressure:1.08,
+      compound:'slick', psi:28,
+    }),
+  }),
+  p959dakar: Object.freeze({
+    halfTrack:.791, frequency:1.45, rollGradient:1.55, travel:.25,
+    factory: Object.freeze({
+      spring:1, bump:.85, rebound:.85, bars:1, balance:.56, ride:.03,
+      camber:-.8, toe:.10, frontAero:.04, rearAero:.04, diff:.65, coast:.45,
+      finalDrive:1.04, gears:Object.freeze(sixOnes()), turbo:1, brakeBias:.60, pressure:1,
+      compound:'gravel', psi:28,
+    }),
+  }),
+  p959midnight: Object.freeze({
+    halfTrack:.889, frequency:2.15, rollGradient:.82, travel:.10,
+    factory: Object.freeze({
+      spring:1, bump:.95, rebound:1, bars:1, balance:.48, ride:-.01,
+      camber:-2.2, toe:.04, frontAero:.06, rearAero:.06, diff:.70, coast:.65,
+      finalDrive:1, gears:Object.freeze(sixOnes()), turbo:1, brakeBias:.60, pressure:1,
+      compound:'road', psi:32,
+    }),
+  }),
+  p959lemans: Object.freeze({
+    halfTrack:.837, frequency:2.6, rollGradient:.58, travel:.075,
+    factory: Object.freeze({
+      spring:1, bump:1, rebound:1, bars:1, balance:.54, ride:-.01,
+      camber:-1.6, toe:.05, frontAero:.04, rearAero:.05, diff:.60, coast:.50,
+      finalDrive:.96, gears:Object.freeze(sixOnes()), turbo:1, brakeBias:.62, pressure:1.02,
+      compound:'slick', psi:29,
     }),
   }),
 });
@@ -101,7 +147,7 @@ const GENERIC_SPEC = Object.freeze({
   factory: Object.freeze({
     spring:1, bump:1, rebound:1, bars:1, balance:.55, ride:0,
     camber:-1, toe:.08, frontAero:.10, rearAero:.08, diff:.35, coast:.30,
-    finalDrive:1, gears:Object.freeze(sixOnes()), brakeBias:.64, pressure:1,
+    finalDrive:1, gears:Object.freeze(sixOnes()), turbo:1, brakeBias:.64, pressure:1,
     compound:'road', psi:32,
   }),
 });

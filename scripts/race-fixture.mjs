@@ -35,7 +35,7 @@ source=source.replace("import * as THREE from 'three';",'const THREE = globalThi
  .replace("import defaultPolicy from './driving-policy.json';",'const defaultPolicy = globalThis.drivingTestPolicy;')
  .replace("import akinaPolicy from './driving-policy-akina.json';",'const akinaPolicy = globalThis.drivingTestAkinaPolicy;')
  .replace("import playgroundPolicy from './driving-policy-playground.json';",'const playgroundPolicy = globalThis.drivingTestPlaygroundPolicy;')
-  .replace(/from '\.\/(engine-audio|race-session|models\/showcase)\.js'/g, (_,name) => `from '${new URL("../src/"+name+".js",import.meta.url).href}'`)
+  .replace(/from '\.\/(engine-audio|race-session|race-ghost|race-weather|models\/showcase)\.js'/g, (_,name) => `from '${new URL("../src/"+name+".js",import.meta.url).href}'`)
   .replace("from './drift-assist.js'",`from '${new URL('../src/drift-assist.js',import.meta.url).href}'`);
 // Enlarge only the flat headless fixture for a 27-second acceleration run.
 source=source.replace('halfWidth: 300,','halfWidth: 5000,')
@@ -43,6 +43,7 @@ source=source.replace('halfWidth: 300,','halfWidth: 5000,')
 const driving=await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 const {createDrivingDemo,handlingProfile}=driving;
 const options={showcaseModels,testFixture:true,track:'figure'};
+if (new URL(import.meta.url).searchParams.has('weather')) options.condition=new URL(import.meta.url).searchParams.get('weather');
 export let akinaPass;
 if (new URL(import.meta.url).searchParams.has('akinaPass')) {
   const { makeAkinaPass }=await import('../src/akina-pass.js');

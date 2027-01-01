@@ -1,5 +1,6 @@
 import { engineState, stepEngine, createEngineAudio, resetEngineFx } from './engine-audio.js';
 import { createRaceSession, planRaceLine } from './race-session.js';
+import { applyWeatherToTrack, createWeatherEffects, normalizeWeather, resolveWeather, weatherPreset, weatherSceneLook } from './race-weather.js';
 import * as THREE from 'three';
 import gmVan from './models/gmVan.js';
 import towCamper from './models/towCamper.js';
@@ -96,6 +97,39 @@ const sportProfiles=Object.freeze({
     sandGrip:.54,sandTraction:.75,sandRolling:1.15,
   }),
   sunset:sport('Sunset 86','Drift',0,2.84,.51,12,14,2.62,2.09,{maxSteerLow:.72}),
+  // Porsche 959 family. Shared 2.28 m wheelbase and rear-biased AWD/RWD chassis;
+  // each factory build has its own power, tyre compound, aero and suspension.
+  p959stock:sport('Porsche 959 Stock','Grip',.25,2.28,.56,8,10.4,2.95,3,{
+    cgHeight:.35,drag:.0065,rolling:.055,wheelForces:true,gripLock:.18,stickResponse:.55,
+    maxSteerLow:.66,maxSteerHigh:.23,
+  }),
+  // Track-focused big-downforce build: tight turn-in, heavy braking, short-gear
+  // aero drag trades ultimate straight-line speed for technical hairpins.
+  p959attack:sport('Porsche 959 Time Attack','Grip',.32,2.28,.56,10.9,14,3.6,3.6,{
+    cgHeight:.25,yawInertia:1.6,drag:.0055,rolling:.05,wheelForces:true,
+    gripLock:.24,stickResponse:.65,steerRate:6.2,steerReturn:8.5,
+    maxSteerLow:.76,maxSteerHigh:.30,yawDamping:.46,
+  }),
+  p959dakar:sport('Porsche 959 Dakar','Rally',.4,2.28,.55,8.4,8.8,3.5,3.5,{
+    cgHeight:.52,yawInertia:2.15,drag:.008,rolling:.075,wheelForces:true,
+    gripLock:.2,stickResponse:.55,sandGrip:1.35,sandTraction:1.56,sandRolling:.55,
+    digRate:.34,digDrag:.4,maxSteerLow:.64,
+  }),
+  // RWD drift build: loose dry grip, big slip angles, road tyres that sink on dirt.
+  p959midnight:sport('Porsche 959 Midnight','Drift',0,2.28,.57,24,10,2.8,3.25,{
+    cgHeight:.34,yawInertia:1.9,drag:.0035,rolling:.045,wheelForces:true,
+    gripLock:.32,stickResponse:.5,steerRate:5.2,
+    maxSteerLow:.76,maxSteerHigh:.3,slideRatio:.68,entryKick:9,driftBuild:5.5,
+    driftGrip:2.3,yawDamping:.20,sandGrip:.7,sandTraction:.6,sandRolling:1.25,
+    digRate:1.4,digDrag:1.5,
+  }),
+  // Endurance longtail: low-drag aero, long gearing and high-speed stability
+  // for top speed rather than tight hairpin rotation.
+  p959lemans:sport('Porsche 959 Le Mans','Grip',0,2.28,.56,14.8,12.4,3.45,3.4,{
+    cgHeight:.27,yawInertia:2.6,drag:.002,rolling:.04,wheelForces:true,
+    gripLock:.24,stickResponse:.58,steerRate:4.0,steerReturn:6,
+    maxSteerLow:.60,maxSteerHigh:.20,yawDamping:.58,entryKick:2,
+  }),
 });
 
 export function steeringLimit(profile,speed) {
@@ -212,6 +246,8 @@ const drivetrain = {
   mbstock:[125,4.7,8.6], exa88:[175,6.9,9.8], sunset:[190,8.8,10.6],
   nsorchid:[220,10.2,11.4], xtbase85:[190,7.1,9.9], toyota:[175,8.15,9.25], arctic88:[205,9.1,10.7],
   lotus:[230,9.8,11.2], mbattack:[215,9.6,12.2],
+  p959stock:[352,8,10.4], p959attack:[375,10.9,14],
+  p959dakar:[265,8.4,8.8], p959midnight:[460,24,10], p959lemans:[520,14.8,12.4],
 };
 const handlingCache=new Map();
 export function handlingProfile(id) {
@@ -1383,14 +1419,23 @@ export function createDrivingDemo(section, options = {}) {
   const resolution = new THREE.Vector2(1,1), scene = new THREE.Scene();
   scene.background = new THREE.Color(0x838b80);
   const camera = new THREE.PerspectiveCamera(52,1,.1,1300);
-  scene.add(new THREE.HemisphereLight(0xfff6df,0x889a82,2.2));
+  const hemi = new THREE.HemisphereLight(0xfff6df,0x889a82,2.2); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff6dd,2.5); sun.position.set(-3,15,8); scene.add(sun);
   const mat = color => new THREE.MeshLambertMaterial({color,flatShading:true});
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(900,850),mat(0x656c64)); ground.rotation.x=-Math.PI/2; scene.add(ground);
   const fixtureId=typeof options.testFixture==='string' ? options.testFixture : options.testFixture ? 'test' : null;
-  let track = makeTrack(fixtureId || options.track, options);
+  let condition = normalizeWeather(options.condition ?? 'clear');
+  let activeCondition = 'clear', activeWeather = weatherPreset('clear', 'figure');
+  function makeTrackForCondition(id) {
+    const next = makeTrack(id, options);
+    activeCondition = resolveWeather(condition, next.id);
+    activeWeather = weatherPreset(condition, next.id);
+    return applyWeatherToTrack(next, condition);
+  }
+  let track = makeTrackForCondition(fixtureId || options.track);
   let points = track.points, segments = track.segments, heights = track.heights;
   const trackGroup = new THREE.Group(); scene.add(trackGroup);
+  const weatherEffects = createWeatherEffects({THREE, scene});
   let disposeCourseScenery;
   let endlessTunnels=[], endlessTunnelGroups=[], endlessBuildMs=0;
   // Suzuka's closed route crosses itself once in plan view. These are derived
@@ -2646,6 +2691,8 @@ export function createDrivingDemo(section, options = {}) {
     const start=globalThis.performance?.now?.() ?? Date.now();
     buildTrackVisualsInner();
     roadVisuals?.setTrack({track,trackGroup,trackFrame,surfaceHeightAt});
+    weatherEffects.setCondition(activeCondition, track);
+    applyWeatherLook();
     endlessBuildMs=(globalThis.performance?.now?.() ?? Date.now())-start;
   }
   const roadVisuals=options.createRoadVisuals?.({THREE,scene}) ?? null;
@@ -2890,6 +2937,8 @@ export function createDrivingDemo(section, options = {}) {
     };
   }
   const vehicleModels = new Map();
+  let ghostEnabled = true, ghostRoot = null, ghostModel = null, ghostChoice = '', ghostMaterial = null;
+  let ghostActive = false, ghostSample = null;
   let selectedVehicle = 'roadliner';
   let activeHandling = handlingProfile('roadliner');
   let lagThrottle = 0, lagBrake = 0, lagSteer = 0;
@@ -2969,6 +3018,55 @@ export function createDrivingDemo(section, options = {}) {
     for (const part of spinWheels) anchorWheelPart(part);
   }
   collectDrivingParts([car]);
+  function ensureGhostVisual(id) {
+    if (ghostChoice === id && ghostRoot) return ghostRoot;
+    if (ghostRoot) {
+      scene.remove(ghostRoot);
+      ghostRoot = null; ghostModel = null;
+    }
+    const source = vehicleModels.get(id);
+    if (!source) return null;
+    if (!ghostMaterial) ghostMaterial = new THREE.MeshBasicMaterial({
+      color: 0x9be8ff, transparent: true, opacity: .34, depthWrite: false, toneMapped: false,
+    });
+    const clone = source.clone(true);
+    clone.visible = true;
+    clone.traverse(part => {
+      if (!part.isMesh) return;
+      part.material = ghostMaterial;
+      part.castShadow = false;
+      part.receiveShadow = false;
+      part.renderOrder = 4;
+      if (part.userData.jet || part.userData.afterfire || part.userData.roost) part.visible = false;
+    });
+    ghostRoot = new THREE.Group();
+    ghostRoot.visible = false;
+    ghostRoot.add(clone);
+    scene.add(ghostRoot);
+    ghostChoice = id;
+    ghostModel = clone;
+    return ghostRoot;
+  }
+  function updateGhostVisual() {
+    ghostSample = null;
+    ghostActive = false;
+    const ghost = ghostEnabled && !aiEnabled && !finished ? raceSession.ghost : null;
+    const lapTime = raceSession.lapTime;
+    if (!ghost || !(lapTime > 0)) {
+      if (ghostRoot?.visible) ghostRoot.visible = false;
+      return;
+    }
+    const root = ensureGhostVisual(selectedVehicle);
+    if (!root) return;
+    const sample = raceSession.ghostAt(lapTime);
+    if (!sample || sample.finished) { root.visible = false; return; }
+    root.visible = true;
+    root.scale.copy(car.scale);
+    root.position.set(sample.x, sample.y, sample.z);
+    root.rotation.y = sample.heading;
+    ghostSample = sample;
+    ghostActive = true;
+  }
   const vehicleSelect = section.querySelector('.drive-vehicle');
   const dynamics=options.dynamics;
   let setup=null, chassis=null, tires=null;
@@ -3034,7 +3132,7 @@ export function createDrivingDemo(section, options = {}) {
     if (hasCabin()) vehicleModels.get(choice)?.traverse(part=>{
       if (!part.isMesh) return;
       const name=part.material.name;
-      if (/glazing|Glass$|rx-glass|clear87|^(xtgreen85|nsglass)-.*x(89|98|84|192)$/i.test(name)) cabinGlass.push(part);
+      if (/glazing|Glass$|rx-glass|clear87|^glass959-|^(xtgreen85|nsglass)-.*x(89|98|84|192)$/i.test(name)) cabinGlass.push(part);
       // The XT's window surround is authored as a single outward-facing skin.
       if (/^(xtgreen85|nsglass)-/.test(name) && name.endsWith('x255')) part.material.side=THREE.DoubleSide;
     });
@@ -3218,6 +3316,7 @@ export function createDrivingDemo(section, options = {}) {
   let feedbackState=presentationFeedback({surface:asphaltSurface()});
   let cameraDistanceExtra=0, cameraHeightExtra=0, cameraSwayTarget=0, cameraFovTarget=52;
   const cameraLook=new THREE.Vector3(0,1,0);
+  const cameraLookOffset=new THREE.Vector3(0,1.2,0);
   // Model-space mounts in metres from the axle midpoint (+X nose, +Y up,
   // +Z driver's right). The fourth component is downward aim per metre.
   const mounts={
@@ -3228,6 +3327,11 @@ export function createDrivingDemo(section, options = {}) {
     nsorchid:{bumper:[2.54,.36,0,.03],hood:[.53,1.21,0,.21],interior:[-.19,1.015,-.34,.115]},
     xtbase85:{bumper:[2.28,.42,0,.031],hood:[.83,1.27,0,.153],interior:[-.18,1.077,-.35,.125]},
     sunliner:{bumper:[1.83,.96,0,.06],hood:[1.84,2.55,0,.18]},
+    p959stock:  {bumper:[1.99,.42,0,.035],hood:[.88,1.16,0,.16],interior:[-.18,1.0,-.33,.105]},
+    p959attack: {bumper:[2.33,.35,0,.03], hood:[.92,1.17,0,.16],interior:[.05,1.15,-.30,.10]},
+    p959dakar:  {bumper:[2.05,.50,0,.045],hood:[.90,1.26,0,.17],interior:[-.16,1.10,-.32,.10]},
+    p959midnight:{bumper:[2.12,.37,0,.03],hood:[.88,1.08,0,.16],interior:[-.16,.96,-.32,.115]},
+    p959lemans: {bumper:[2.34,.34,0,.028],hood:[.88,1.08,0,.15],interior:[-.18,1.02,-.32,.11]},
   };
   const cameraModes=['Chase','Hood','Bumper','Interior','Close Follow'];
   const cameraName=()=>cameraModes[cameraMode];
@@ -3542,12 +3646,29 @@ export function createDrivingDemo(section, options = {}) {
       : track.frames ? ((segments-lastRouteIndex)*track.step/1000).toFixed(2)+' KM LEFT'
       : `${Math.round(100*lastRouteIndex/Math.max(1,segments-1))}%`;
   }
+  function applyWeatherLook() {
+    const look=weatherSceneLook(activeCondition,track.id);
+    if (!look) return;
+    scene.background.set(look.sky);
+    scene.fog=new THREE.Fog(look.fog,look.fogNear,look.fogFar);
+    sun.color.set(look.sun);
+    sun.intensity=look.sunIntensity;
+    hemi.color.set(look.hemiSky);
+    hemi.groundColor.set(look.hemiGround);
+    hemi.intensity=look.hemiIntensity;
+    // The Akina pass owns a fixed blue-hour shader sky; hide it under weather
+    // so the plain dark/storm background and fog take over.
+    trackGroup.traverse(node=>{
+      if(node.isMesh && node.material?.isShaderMaterial && node.material.uniforms?.sunrise) node.visible=false;
+    });
+  }
   function applyTrackStyle() {
     camera.far=Math.max(1300,(track.palette?.range ?? 0)+30);
     camera.updateProjectionMatrix();
     if (track.pass) {
       // The standalone scenery owns the sky, fog and sunlight.
       ground.visible=false;
+      applyWeatherLook();
       updateMapProjection();
       return;
     }
@@ -3561,6 +3682,7 @@ export function createDrivingDemo(section, options = {}) {
       ground.scale.setScalar((Math.max(track.bounds.x,track.bounds.z)+palette.range)/420);
       sun.color.set(palette.sun);
       sun.intensity=2.1;
+      applyWeatherLook();
       updateMapProjection();
       return;
     }
@@ -3607,6 +3729,7 @@ export function createDrivingDemo(section, options = {}) {
     }
     ground.scale.setScalar(({coastal:5,alpine:3,outback:3,redstone:2})[track.id] ?? 1);
     if (!track.endless) ground.position.set(0,['portside','redstone','coastal','alpine','industrial','outback','switchyard'].includes(track.id) ? -.08 : 0,0);
+    applyWeatherLook();
     updateMapProjection();
   }
   const raceSession = createRaceSession(section);
@@ -3622,8 +3745,12 @@ export function createDrivingDemo(section, options = {}) {
   });
   let motor;
   const speedo=section.querySelector('.drive-speedo');
-  speedo?.insertAdjacentHTML?.('afterend','<div class="drive-tach"><b></b><span></span><i></i></div>');
+  speedo?.insertAdjacentHTML?.('afterend','<div class="drive-tach"><b></b><span></span><i></i></div><div class="drive-boost" role="img" aria-label="Turbo boost gauge" hidden><div class="drive-boost-head"><span>BOOST</span><b>0.0</b><small>PSI</small></div><div class="drive-boost-track"><i></i><em></em></div><div class="drive-boost-foot"><span>-10</span><span class="drive-boost-state">VACUUM</span><strong>+18</strong></div></div>');
   const tach=section.querySelector('.drive-tach');
+  const boostGauge=section.querySelector('.drive-boost');
+  const boostPsiEl=boostGauge?.querySelector?.('b');
+  const boostStateEl=boostGauge?.querySelector?.('.drive-boost-state');
+  const boostMaxEl=boostGauge?.querySelector?.('.drive-boost-foot strong');
   // Sport gates both drift and momentum aids to Drift events; Arcade allows
   // both everywhere; custom follows each flag independently; Simulation is
   // always off. Watch AI never takes drift gestures or manual input.
@@ -3669,7 +3796,7 @@ export function createDrivingDemo(section, options = {}) {
       for (let i=0;i<4;i++) {
         const nearest=nearests[i];
         const surface=surfaceForTrack(track,Math.abs(nearest.lateral),(nearest.index+nearest.s)/segments);
-        let grip=dynamics.surfaceFactors(activeSetup,surface).grip;
+        let grip=dynamics.surfaceFactors(activeSetup,surface).grip*activeWeather.grip;
         if (loose) grip*=dig.gripScale;
         else if (speed>1 && Math.abs(nearest.lateral)>halfWidth) grip*=track.style==='park' ? .96 : V.offCourseGrip;
         wheelGrip[i]=grip;
@@ -3734,14 +3861,16 @@ export function createDrivingDemo(section, options = {}) {
     const assist=sport ? assistMode : 'auto';
     // Keep the mode/assist key separate while preserving both the track
     // revision and the deterministic setup/assist key in lap and drift records.
+    // Weather gets its own record bucket whenever it changes grip.
+    const conditionRevision=activeCondition==='clear' ? null : activeCondition;
     const recordVersion=dynamicCar && setup?.key
-      ? [track.recordVersion,setup.key].filter(Boolean).join('.')
-      : track.recordVersion;
+      ? [track.recordVersion,conditionRevision,setup.key].filter(Boolean).join('.')
+      : [track.recordVersion,conditionRevision].filter(Boolean).join('.');
     raceSession.reset(track.id,selectedVehicle,assist,recordVersion);
     if (raceEvent) {
       clearDriverInput();
       eventUsedAI=aiEnabled;
-      const eventTrack=dynamicCar && setup?.key ? {...track,recordVersion} : track;
+      const eventTrack=(dynamicCar && setup?.key) || conditionRevision ? {...track,recordVersion} : track;
       raceEvent.reset({mode:eventMode,track:eventTrack,vehicle:selectedVehicle,assist,rivals:eventRivals});
       rivals?.setEnabled(eventRivals);
     }
@@ -3754,7 +3883,7 @@ export function createDrivingDemo(section, options = {}) {
       track.fresh=false;
       endlessDistance=0; endlessTrims=0;
     }
-    const pace=(dynamics && setup) ? {dynamics,handlingProfile} : null;
+    const pace=(dynamics && setup) ? {dynamics,handlingProfile,weather:activeWeather} : null;
     rivals?.reset(track,selectedVehicle,vehicleModels.get(selectedVehicle)?.userData.bounds,raceEvent?.snapshot().laps,pace);
     const spawn=track.spawn;
     // Spawn on the actual sampled surface height (not heights[0]) so elevated
@@ -3810,6 +3939,9 @@ export function createDrivingDemo(section, options = {}) {
     passAimPitch=null;
     headTurn=0; cameraSway=0; cameraRoll=0; tunnelBlend=0; cameraSurge=0; cameraTurnLead=0; cameraGearPulse=0;
     roadVisuals?.reset();
+    weatherEffects.reset();
+    if (ghostRoot) ghostRoot.visible=false;
+    ghostActive=false; ghostSample=null;
     pathIndex=0; aiKeys.clear();
     const cameraSpec=vehicleSpecs[selectedVehicle];
     const close=cameraMode===4;
@@ -3819,6 +3951,7 @@ export function createDrivingDemo(section, options = {}) {
     const resetLookAhead=cameraSpec.cameraLookAhead ?? 0;
     camera.position.set(spawn.x-Math.cos(heading)*resetDistance,carY+resetHeight,spawn.y+Math.sin(heading)*resetDistance);
     cameraLook.set(spawn.x+Math.cos(heading)*resetLookAhead,carY+1.2,spawn.y-Math.sin(heading)*resetLookAhead);
+    cameraLookOffset.copy(cameraLook).sub(car.position);
     camera.lookAt(cameraLook);
     camera.fov=close ? closeFov : 52; camera.updateProjectionMatrix();
     clearPresentationEffects();
@@ -3829,6 +3962,7 @@ export function createDrivingDemo(section, options = {}) {
     if (driftFill) driftFill.style.width='0%';
     if (driftSide) driftSide.textContent='';
     if (driftState) driftState.textContent='GRIP';
+    if (driftGauge) { driftGauge.dataset.zone='false'; driftGauge.dataset.combo='0'; }
     if (options.makeAkinaPass && status.style) status.style.display='';
     status.textContent=`${track.label} reset. Click the course to drive.`;
     updateTrackButtons();
@@ -3845,13 +3979,28 @@ export function createDrivingDemo(section, options = {}) {
     });
     for (const child of [...trackGroup.children]) trackGroup.remove(child);
   }
+  function setCondition(value) {
+    const next=normalizeWeather(value);
+    const nextActive=resolveWeather(next,track.id);
+    if (next===condition && nextActive===activeCondition) return activeCondition;
+    condition=next;
+    if (nextActive!==activeCondition) {
+      switchTrack(track.id);
+    } else {
+      activeCondition=nextActive;
+      activeWeather=weatherPreset(condition,track.id);
+      weatherEffects.setCondition(activeCondition,track);
+      applyWeatherLook();
+    }
+    return activeCondition;
+  }
   function updateTrackButtons() {
     for (const button of trackButtons) button.setAttribute('aria-pressed',String(button.dataset?.track===track.id));
   }
   function switchTrack(id) {
     if (!TRACK_DEFS[id]) return;
     disposeTrackVisuals();
-    track=makeTrack(id,options);
+    track=makeTrackForCondition(id);
     points=track.points; segments=track.segments; heights=track.heights;
     baselinePolicy={...(track.style==='akina' ? akinaPolicy : track.id==='playground' ? playgroundPolicy : defaultPolicy)};
     policy={...baselinePolicy}; bestPolicy={...baselinePolicy}; bestScore=-Infinity;
@@ -4167,6 +4316,9 @@ export function createDrivingDemo(section, options = {}) {
         p.decel=Math.min(P.brakeForce*traction*.75,p.lateral*.85);
         p.limit=Math.sqrt(p.lateral/Math.max(.0001,Math.abs(p.curvature)));
       }
+      p.limit*=activeWeather.pace;
+      p.lateral*=activeWeather.grip;
+      p.decel*=activeWeather.brake;
       // A jump consumes the braking and steering distance until touchdown.
       // At 21 m/s the Dakar lip launches at ~5 m/s vertically. This
       // leaves room on the 32 m downslope to land before the next bend.
@@ -4646,15 +4798,15 @@ export function createDrivingDemo(section, options = {}) {
     let surfaceRollingFactor=1, dynamicGrip=1;
     if (dynamicCar) {
       const factors=dynamics.surfaceFactors(physicsSetup,currentSurface);
-      surfaceRollingFactor=factors.rolling;
-      dynamicGrip=factors.grip;
+      surfaceRollingFactor=factors.rolling*activeWeather.rolling;
+      dynamicGrip=factors.grip*activeWeather.grip;
       if (isLooseSurface) dynamicGrip*=surfaceDig.gripScale;
       else if (offCourse) dynamicGrip*=track.style==='park' ? .96 : V.offCourseGrip;
       if (airborne) dynamicGrip=0;
       gripScale=1; tractionScale=1;
     } else {
-      gripScale=isLooseSurface ? currentSurface.grip*P.sandGrip*surfaceDig.gripScale : (offCourse ? (track.style==='park' ? .96 : V.offCourseGrip) : 1);
-      tractionScale=isLooseSurface ? currentSurface.traction*P.sandTraction*surfaceDig.tractionScale : 1;
+      gripScale=(isLooseSurface ? currentSurface.grip*P.sandGrip*surfaceDig.gripScale : (offCourse ? (track.style==='park' ? .96 : V.offCourseGrip) : 1))*activeWeather.grip;
+      tractionScale=(isLooseSurface ? currentSurface.traction*P.sandTraction*surfaceDig.tractionScale : 1)*activeWeather.traction;
     }
     let propulsion;
     let engineBrakeDemand=0;
@@ -4663,7 +4815,7 @@ export function createDrivingDemo(section, options = {}) {
         dt, vLong, throttle, slideAngle, loose:isLooseSurface, airborne,
         reverse:reverseRequest, speeds:tires?.speeds, ai:aiEnabled,
       });
-      propulsion=Math.max(0,Number(engine?.propulsion)||0);
+      propulsion=Math.max(0,Number(engine?.propulsion)||0)*activeWeather.traction;
       engineBrakeDemand=Math.max(0,Number(engine?.engineBrake)||0);
     } else {
       stepEngine(motor,dt,vLong,throttle,slideAngle,isLooseSurface,airborne,reverseRequest);
@@ -4707,6 +4859,7 @@ export function createDrivingDemo(section, options = {}) {
         if (throttle>0) powerRequest=throttle*propulsion;
         serviceBrake=THREE.MathUtils.clamp(brake,0,1);
       }
+      serviceBrake*=activeWeather.brake;
       const driftingAssist=Boolean(driftHelp && driftIntentStep && driftIntentStep.weight>0);
       tires=dynamics.stepTires(tires,physicsSetup,{
         dt,vLong,vLat,yawRate,steer:steerAngle,
@@ -5045,7 +5198,8 @@ export function createDrivingDemo(section, options = {}) {
     const onRoad=surface.distance<=track.halfWidth;
     if (!raceEvent || eventMode==='race') {
       raceSession.step(dt,progress,onRoad || (track.id!=='outback' && surface.distance<=track.halfWidth+(track.shoulder ?? 0)),
-        velocity.length(),slideAngle,contactThisStep || airborne,aiEnabled || eventUsedAI);
+        velocity.length(),slideAngle,contactThisStep || airborne,aiEnabled || eventUsedAI,
+        {x:car.position.x,y:carY,z:car.position.z,heading});
     }
     let groundHeight=surfaceHeightAt(car.position.x,car.position.z,surface);
     // Reject single-step height teleports when the contact point crosses a
@@ -5064,6 +5218,7 @@ export function createDrivingDemo(section, options = {}) {
       crossedFinish=acrossLine;
       if (acrossLine && !raceEvent) {
         finished=true; finishTime=elapsed;
+        raceSession.finish({x:car.position.x,y:carY,z:car.position.z,heading},aiEnabled);
         bestFinishTimes[track.id]=Math.min(bestFinishTimes[track.id] ?? Infinity,finishTime);
         aiKeys.clear();
         muteDrivingAudio();
@@ -5138,7 +5293,7 @@ export function createDrivingDemo(section, options = {}) {
     car.rotation.y=heading;
     simX=car.position.x; simZ=car.position.z; simY=carY;
     if (raceEvent && raceEvent.step({
-      dt,progress,onRoad,speed:velocity.length(),slide:slideAngle,contact:contactThisStep,airborne,
+      dt,progress,onRoad,speed:velocity.length(),slide:slideAngle,signedSlide,contact:contactThisStep,airborne,
       forwardSpeed:velocity.x*Math.cos(heading)-velocity.y*Math.sin(heading),
       ai:aiEnabled,finished:crossedFinish,
       standings(rejectedLaps) {
@@ -5148,6 +5303,7 @@ export function createDrivingDemo(section, options = {}) {
     })) {
       finished=true;
       finishTime=elapsed;
+      if (!track.closed) raceSession.finish({x:car.position.x,y:carY,z:car.position.z,heading},aiEnabled || eventUsedAI);
       aiKeys.clear();
       if (track.closed) {
         velocity.set(0,0);
@@ -5237,7 +5393,32 @@ export function createDrivingDemo(section, options = {}) {
       tach.style.setProperty('--rev',Math.min(1,motor.rpm/motor.limit));
       tach.classList.toggle('redline',motor.rpm>motor.limit*.9);
     }
+    if (boostGauge?.style) {
+      const turbo=['turbo4','turbo6','turbo8'].includes(motor.family);
+      if (boostGauge.hidden===turbo) boostGauge.hidden=!turbo;
+      if (turbo) {
+        const fx=motor.fx||{};
+        const boost=Number.isFinite(fx.boost)?fx.boost:0;
+        const psi=Number.isFinite(fx.boostPsi)?fx.boostPsi:-8.5;
+        const maxPsi=Number.isFinite(fx.maxBoostPsi)&&fx.maxBoostPsi>0?fx.maxBoostPsi:18;
+        const span=maxPsi+10, frac=Math.max(0,Math.min(1,(psi+10)/span));
+        boostGauge.style.setProperty('--boost',frac.toFixed(3));
+        boostGauge.style.setProperty('--zero',(10/span).toFixed(3));
+        boostGauge.classList.toggle('has-boost',psi>1);
+        boostGauge.classList.toggle('is-spooling',boost>.06&&boost<.93&&(motor.load||0)>.25);
+        boostGauge.classList.toggle('is-als',(fx.antiLag||0)>.08);
+        const psiText=(psi>=0?'+':'')+psi.toFixed(1);
+        if (boostPsiEl&&boostPsiEl.textContent!==psiText) boostPsiEl.textContent=psiText;
+        const state=(fx.antiLag||0)>.08 ? 'ANTI-LAG'
+          : (motor.load||0)<.18 && boost>.25 ? 'BLOW-OFF'
+          : boost>.93 ? 'FULL BOOST' : boost>.06 ? 'SPOOLING' : 'VACUUM';
+        if (boostStateEl&&boostStateEl.textContent!==state) boostStateEl.textContent=state;
+        const maxText='+'+Math.round(maxPsi);
+        if (boostMaxEl&&boostMaxEl.textContent!==maxText) boostMaxEl.textContent=maxText;
+      }
+    }
     raceSession.render(currentSurface,yawRate,steerAngle,aiEnabled,raceEvent?.snapshot());
+    updateGhostVisual();
     const alpha=THREE.MathUtils.clamp(accumulator/V.fixedStep,0,1);
     rivals?.interpolate(started && !finished ? alpha : 1);
     car.position.set(previousX+(simX-previousX)*alpha,previousY+(simY-previousY)*alpha,previousZ+(simZ-previousZ)*alpha);
@@ -5511,7 +5692,13 @@ export function createDrivingDemo(section, options = {}) {
       driftFill.style.background=driftDegrees>45 ? '#e8b85f' : driftDegrees>15 ? '#e6a7b8' : 'rgba(230,167,184,.55)';
     }
     if (driftSide) driftSide.textContent=driftDegrees>8 ? (signedSlide>0 ? 'L' : 'R') : '';
-    if (driftState) driftState.textContent=driftDegrees>45 ? 'BIG ANGLE' : driftDegrees>15 ? 'DRIFT' : 'GRIP';
+    const eventFrame=raceEvent?.snapshot();
+    if (driftGauge) {
+      driftGauge.dataset.zone=eventFrame?.inZone ? 'true' : 'false';
+      driftGauge.dataset.combo=String(eventFrame?.combo ?? 0);
+    }
+    if (driftState) driftState.textContent=eventFrame?.combo>0 && driftDegrees>15
+      ? eventFrame.combo+' LINK' : driftDegrees>45 ? 'BIG ANGLE' : driftDegrees>15 ? 'DRIFT' : 'GRIP';
     const facing = new THREE.Vector2(Math.cos(heading),-Math.sin(heading));
     const travel = speed>2 && velocity.dot(facing)>0 ? velocity.clone().normalize() : facing.clone();
     const desiredDirection = facing.clone().lerp(travel,.45).normalize();
@@ -5620,7 +5807,22 @@ export function createDrivingDemo(section, options = {}) {
       lookTarget.set(interior ? 15*Math.cos(headTurn) : 15,15*(aimPitch-down),interior ? 15*Math.sin(headTurn)+turnLead*.28 : turnLead*.5)
         .applyAxisAngle(new THREE.Vector3(0,1,0),car.rotation.y).add(camera.position);
     } else car.visible=true;
-    cameraLook.lerp(lookTarget,cameraMode || cutCamera ? 1 : 1-Math.exp(-8*dt));
+    // Smooth the look target in car-relative space. A world-space filter lags
+    // by speed/8 metres, pitching the chase camera down and closing the view
+    // as the car approaches 300 km/h.
+    const lookOffsetX=lookTarget.x-car.position.x;
+    const lookOffsetY=lookTarget.y-car.position.y;
+    const lookOffsetZ=lookTarget.z-car.position.z;
+    if (cameraMode || cutCamera) {
+      cameraLookOffset.set(lookOffsetX,lookOffsetY,lookOffsetZ);
+      cameraLook.copy(lookTarget);
+    } else {
+      const follow=1-Math.exp(-8*dt);
+      cameraLookOffset.x+=(lookOffsetX-cameraLookOffset.x)*follow;
+      cameraLookOffset.y+=(lookOffsetY-cameraLookOffset.y)*follow;
+      cameraLookOffset.z+=(lookOffsetZ-cameraLookOffset.z)*follow;
+      cameraLook.set(car.position.x+cameraLookOffset.x,car.position.y+cameraLookOffset.y,car.position.z+cameraLookOffset.z);
+    }
     camera.lookAt(cameraLook);
     const rollTarget=camT.rollTarget*motionLevel;
     cameraRoll += (rollTarget-cameraRoll)*(1-Math.exp(-4*dt));
@@ -5633,6 +5835,7 @@ export function createDrivingDemo(section, options = {}) {
     cutCamera=false;
     camera.updateProjectionMatrix();
     const passingCue=roadVisuals?.update({dt,track,index:lastRouteIndex,car,vehicle:selectedVehicle,heading,speed,brake:lastBrake,airborne,tunnelBlend,interior,cameraMode,rivals:rivals?.soundCars?.() ?? [],started,finished,surfaceHeightAt}) ?? null;
+    weatherEffects.update({dt,car,heading,speed,playerModel:vehicleModels.get(selectedVehicle),rivals:rivals?.soundCars?.() ?? [],camera,started:started&&!finished});
     if (audio && !paused && !finished) {
       const now=audio.context.currentTime;
       if (!audio.playing && (motor.load>.02 || speed>1)) {
@@ -5744,7 +5947,18 @@ export function createDrivingDemo(section, options = {}) {
   }
   return {canvas,renderer:null,resolution,scene,camera,update,resize,
     getMotionState:()=>({speed:velocity.length(),cameraMode}),
-    cycleCamera,cameraName,shiftGear,
+    cycleCamera,cameraName,shiftGear,setCondition,
+    get condition() { return condition; },
+    get activeCondition() { return activeCondition; },
+    get weather() { return activeWeather; },
+    setGhostEnabled(value) {
+      ghostEnabled=Boolean(value);
+      if(!ghostEnabled && ghostRoot) ghostRoot.visible=false;
+      if(!ghostEnabled) { ghostActive=false; ghostSample=null; }
+      return ghostEnabled;
+    },
+    get ghostEnabled() { return ghostEnabled; },
+    get ghostAvailable() { return Boolean(raceSession.ghost); },
     eventSnapshot:()=>raceEvent?.snapshot(),
     get canBoost() { return dynamicCar ? Boolean(dynamicDriftGate() && dynamicMomentumGate()) : driftAssistEnabled(); },
     setTouchInput(input={},timeStamp) {
@@ -5800,6 +6014,10 @@ export function createDrivingDemo(section, options = {}) {
     previewModel:id=>(vehicleSpecs[id].make ?? gmVan)(),
     seedHighAngleSlideForTest,telemetry:()=>({setup,chassis,tires,
       rpm:motor?.rpm ?? 0,rpmLimit:motor?.limit ?? 0,gear:motor?.gear ?? 1,
+      boost:motor?.fx?.boost ?? 0,boostPsi:motor?.fx?.boostPsi ?? 0,
+      boostMaxPsi:motor?.fx?.maxBoostPsi ?? 0,antiLag:motor?.fx?.antiLag ?? 0,
+      turboSize:motor?.turboSize ?? 1,
+      weather:activeCondition,weatherGrip:activeWeather.grip,weatherTraction:activeWeather.traction,weatherBrake:activeWeather.brake,weatherPace:activeWeather.pace,
       headTurn,speed:velocity.length(),vLong:velocity.dot(new THREE.Vector2(Math.cos(heading),-Math.sin(heading))),slideAngle,yawRate,steerAngle,handbrakeBlend,throttle:lastThrottle,throttleInput:lastThrottleInput,brake:lastBrake,reverseRequest:lastReverseRequest,steerInput:lastSteerInput,offCourse,aiTargetSpeed,aiWantDrift,track:track.id,closed:track.closed,finished,finishTime,elapsed,routeIndex:lastRouteIndex,routeSegments:segments,height:carY,airborne,groundPitch,pitch,barrierHit,curbHit,courseDistance:routeDistance(car.position.x,car.position.z),heading,x:simX,z:simZ,endless:Boolean(track.endless),endlessDistance,endlessTrims,endlessTunnels:endlessTunnels.length,endlessBuildMs,endlessDescent:track.endless ? track.startHeight-carY : 0,renderX:car.position.x,renderZ:car.position.z,profile:aiEnabled?'ai':'player',vehicle:selectedVehicle,throttleLagState:lagThrottle,brakeLagState:lagBrake,steerLagState:lagSteer,driftPhase:driftAssist.phase,driftBlend:driftAssist.blend,driftTransitionSeconds:driftAssist.transitionTimer,resetCount,contactCount,contactActive:contactThisStep,driftBeta:signedSlide,driftTargetBeta:driftForces?.targetBeta ?? 0,driftEntrySpeed:driftAssist.entrySpeed,driftRetainedSpeed:driftForces?.targetSpeed ?? 0,driftCurvature:driftForces?.curvature ?? 0,assistNormalAccel:driftForces?.normalAccel ?? 0,assistYawAccel:driftForces?.yawAccel ?? 0,assistSpeedAccel:driftForces?.tangentAccel ?? 0,assistBoostAccel:driftForces?.boostAccel ?? 0,boostInput:lastBoostInput,baselineNormalAccel:driftForces?.baselineNormalAccel ?? 0,baselineTravelAccel:driftForces?.baselineTravelAccel ?? 0,desiredNormalAccel:driftForces?.totalNormalAccel ?? 0,driftLiftRecovery:driftIntent?.liftRecovery ?? 0,driftRearLatCapacity:lastRearLatCapacity,driftThrottleTarget:driftIntent?.throttleTargetAngle ?? 0,driftProtectiveActive:driftIntent?.protectiveActive ?? false,driftExtremeActive:driftIntent?.extremeActive ?? false,driftTargetMag:driftAssist.targetMag,driftSide:driftAssist.side,surface:currentSurface.name,surfaceLat:currentSurface.lat||0,surfaceLatSigned:lastLateralSigned,surfaceGrip:currentSurface.grip,surfaceTraction:currentSurface.traction,surfaceSteer:currentSurface.steer,surfaceRolling:currentSurface.rolling,surfaceAssistFade:(track.style==='dakar'||track.style==='gravel')?currentSurface.assistFade:0,surfaceAssistScale:(track.style==='dakar'||track.style==='gravel')?currentSurface.assistScale:1,sandDig,
 frontDrive,rearDrive,assistMode,roll,pitchHeave:heave,heaveTarget,heaveVelocity,suspLatLoad,suspLongLoad,loadFrontShare,loadRearShare,
 measuredSlipRear:measuredAlphaRear,measuredSlipFront:measuredAlphaFront,
@@ -5807,6 +6025,7 @@ feedbackLevel:feedbackState.level,feedbackKind:feedbackState.kind,feedbackSurfac
 particleOpacity:feedbackState.particleOpacity,particleColor:feedbackState.particleColor,skidOpacity:feedbackState.skidOpacity,skidColor:feedbackState.skidColor,
 tyreGainLevel:feedbackState.tyreGainLevel,tyreFilterFreq:feedbackState.tyreFilterFreq,roostLevel:feedbackState.roostLevel,
 smokeCount:smoke.length,skidCount:[...skidLayers.values()].reduce((n,l)=>n+l.mesh.count,0),skidLayers:Object.fromEntries([...skidLayers.entries()].map(([kind,l])=>[kind,{count:l.mesh.count,color:l.mesh.material.color.getHex(),opacity:l.mesh.material.opacity}])),
+ghostActive,ghostX:ghostSample?.x ?? 0,ghostY:ghostSample?.y ?? 0,ghostZ:ghostSample?.z ?? 0,ghostTime:ghostSample?.t ?? 0,ghostDelta:raceSession.ghostDelta,
 cameraSway:cameraMode===4 ? 0 : cameraSway,cameraSwayTarget:cameraMode===4 ? 0 : cameraSwayTarget,cameraRoll:cameraMode===4 ? 0 : cameraRoll,cameraFov:camera.fov,cameraFovTarget,cameraDistanceExtra,cameraHeightExtra})};
   // Headless-only fixture (guarded by fixtureId): seed a high-angle slide by
   // rotating the existing world velocity relative to heading and putting the

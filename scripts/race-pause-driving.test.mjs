@@ -99,7 +99,7 @@ source=source.replace("import * as THREE from 'three';",'const THREE = globalThi
   .replace("import defaultPolicy from './driving-policy.json';",'const defaultPolicy = globalThis.drivingTestPolicy;')
   .replace("import akinaPolicy from './driving-policy-akina.json';",'const akinaPolicy = globalThis.drivingTestAkinaPolicy;')
   .replace("import playgroundPolicy from './driving-policy-playground.json';",'const playgroundPolicy = globalThis.drivingTestPlaygroundPolicy;')
-  .replace(/from '\.\/(engine-audio|race-session|models\/showcase)\.js'/g,(_,name)=>`from '${new URL('../src/'+name+'.js',import.meta.url).href}'`)
+  .replace(/from '\.\/(engine-audio|race-session|race-weather|models\/showcase)\.js'/g,(_,name)=>`from '${new URL('../src/'+name+'.js',import.meta.url).href}'`)
   .replace("from './drift-assist.js'",`from '${new URL('../src/drift-assist.js',import.meta.url).href}'`);
 source=source.replace('const TRACK_DEFS = {', `const TRACK_DEFS = {
   'audio-wall': { id:'audio-wall', label:'AUDIO WALL', style:'lot', closed:false, elevated:false, halfWidth:100, shoulder:3, segments:20, bounds:{x:12,z:8}, point:t=>new THREE.Vector2(t*600/(2*Math.PI),0), height:()=>0 },
@@ -165,7 +165,14 @@ test('pause freezes the busy race, rebases time and clears stale input while loa
   assert.equal(roadCalls.master.gain.value,0,'pause closes the shared playback gate');
   for (let i=0;i<50;i++) frame({ throttle:1, steer:-1, drift:true, boost:true },20);
   assert.deepEqual(demo.eventSnapshot(),beforeSnapshot,'event clock, score, countdown and place stay frozen');
-  assert.deepEqual(demo.telemetry(),beforeTelemetry,'physics, inputs and competitors stay frozen');
+  // Pause rebases transient turbo pressure so stale lift/afterfire cues cannot
+  // replay; every physics, input and competitor field must still be frozen.
+  const freezeFields = telemetry => {
+    const { boost, boostPsi, boostMaxPsi, antiLag, ...frozen } = telemetry;
+    return frozen;
+  };
+  assert.deepEqual(freezeFields(demo.telemetry()),freezeFields(beforeTelemetry),
+    'physics, inputs and competitors stay frozen');
   assert.equal(roadCalls.updateCount,beforeUpdates,'no road audio updates while paused');
   assert.equal(roadCalls.hits.length,beforeHits,'no new hits while paused');
   assert.equal(audioContexts[0].resumeCalls,1,'paused frames never resume audio');

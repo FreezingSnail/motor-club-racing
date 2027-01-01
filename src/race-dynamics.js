@@ -19,7 +19,7 @@ const MODES = ['auto', 'minimal', 'drift', 'custom'];
 const LEGACY_MODES = { sport: 'auto', arcade: 'drift', simulation: 'minimal', expert: 'minimal' };
 const TUNE_KEYS = [
   'spring', 'bump', 'rebound', 'bars', 'balance', 'ride', 'camber', 'toe',
-  'frontAero', 'rearAero', 'diff', 'coast', 'finalDrive', 'gears',
+  'frontAero', 'rearAero', 'diff', 'coast', 'finalDrive', 'turbo', 'gears',
   'brakeBias', 'pressure', 'compound', 'psi',
 ];
 

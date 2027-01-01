@@ -21,6 +21,7 @@ import { createRaceEnvironment } from './race-environment.js';
 import { createRoadVisuals } from './race-road-visuals.js';
 import { createRaceMotion } from './race-motion.js';
 import { mountRaceHud } from './race-tuning.js';
+import { createLegendsPanel, LEGENDS_STAGES } from './959-legends.js';
 import './race-tuning.css';
 import './race-pause.css';
 
@@ -30,6 +31,8 @@ const preset=new URLSearchParams(location.search);
 if (preset.get('vehicle')==='xtbase85') preset.set('vehicle','nsorchid');
 const track=trackOrder.includes(preset.get('track')) ? preset.get('track') : trackOrder[0];
 const modes=document.querySelectorAll('.event-modes button');
+const weatherIds=['auto','clear','night','wet','dust'];
+const initialWeather=weatherIds.includes(preset.get('weather'))?preset.get('weather'):'auto';
 let selection=eventOptions(preset.get('mode'));
 function syncMode() {
   for (const button of modes) button.setAttribute('aria-pressed',String(button.dataset.mode===selection.mode));
@@ -45,7 +48,7 @@ const viewer = createDrivingDemo(race, {
   makeAkinaPass, addAkinaScenery, circuitPack,
   createRaceEvent, eventMode:selection.eventMode, rivalsEnabled:selection.rivalsEnabled,
   createOpponents:make=>createOpponents({make,enabled:selection.rivalsEnabled}),
-  raceOnly:true, prepareCockpit, track, trackOrder,
+  raceOnly:true, prepareCockpit, track, trackOrder, condition:initialWeather,
   showcaseModels:raceFleet,
   createSoloLine,
   createRoadAudio,
@@ -68,6 +71,19 @@ soloLineToggle.onclick=()=>{
   setSoloLine(!soloLineOn);
   canvas.focus({preventScroll:true});
 };
+const ghostControls=document.createElement('div');
+ghostControls.className='ghost-controls';
+ghostControls.innerHTML='<button type="button" class="ghost-toggle" aria-pressed="true" title="Toggle best-lap ghost (G)">Ghost <kbd aria-hidden="true">G</kbd></button>';
+if (racePanel) racePanel.append(ghostControls);
+const ghostToggle=ghostControls.querySelector('.ghost-toggle');
+let ghostOn=true;
+function setGhost(enabled) {
+  ghostOn=Boolean(enabled);
+  viewer.setGhostEnabled?.(ghostOn);
+  ghostToggle.setAttribute('aria-pressed',String(ghostOn));
+  canvas.focus({preventScroll:true});
+}
+ghostToggle.onclick=()=>setGhost(!ghostOn);
 
 for (const button of modes) button.onclick=()=>{
   if (selection.mode!==button.dataset.mode) {
@@ -85,6 +101,30 @@ const label=cue.querySelector('small');
 const headline=cue.querySelector('strong');
 const detail=cue.querySelector('span');
 const retry=cue.querySelector('button');
+const comboPop=document.createElement('div');
+comboPop.className='drift-combo';
+comboPop.hidden=true;
+comboPop.innerHTML='<strong></strong><span></span>';
+race.querySelector('.driving-stage').append(comboPop);
+const comboPopTitle=comboPop.querySelector('strong');
+const comboPopDetail=comboPop.querySelector('span');
+let lastComboEvent=null, comboPopUntil=0;
+function renderDriftCombo(snapshot) {
+  const now=performance.now();
+  const event=snapshot.comboEvent;
+  if (selection.mode==='drift' && event && event!==lastComboEvent) {
+    lastComboEvent=event;
+    comboPopTitle.textContent='LINK ×'+event.combo;
+    comboPopDetail.textContent='+'+event.bonus.toLocaleString()+' pts'+(event.zone ? ' · DOUBLE ZONE ×2' : '');
+    comboPop.dataset.zone=event.zone ? 'true' : 'false';
+    comboPop.hidden=false;
+    comboPop.classList.remove('pop');
+    void comboPop.offsetWidth;
+    comboPop.classList.add('pop');
+    comboPopUntil=now+1600;
+  }
+  if (!comboPop.hidden && now>=comboPopUntil) comboPop.hidden=true;
+}
 const reset=race.querySelector('.drive-reset');
 retry.onclick=()=>reset.click();
 reset.addEventListener('click',()=>{
@@ -158,6 +198,8 @@ function renderEvent(snapshot) {
   const state=phase==='running' && go ? 'go' : phase;
   eventState=state;
   renderSoloCue();
+  renderDriftCombo(snapshot);
+  race.classList.toggle('drift-zone',selection.mode==='drift' && phase==='running' && Boolean(snapshot.inZone));
   const key=state==='countdown' ? countdown : state==='ready'
     ? [mode,total,snapshot.laps,courseSelect.value].join('/') : state;
   if (key===lastCue) return;
@@ -221,6 +263,23 @@ for (const button of trackButtons) {
 }
 if (trackButtons[0]?.parentElement) trackButtons[0].before(courseLabel);
 else actions?.append(courseLabel);
+const conditionLabel=document.createElement('label');
+conditionLabel.className='drive-vehicle-label';
+conditionLabel.innerHTML='CONDITIONS <select class="drive-condition" aria-label="Race conditions"></select>';
+const conditionSelect=conditionLabel.querySelector('.drive-condition');
+for(const [value,text] of [['auto','Auto · Track'],['clear','Clear day'],['night','Night'],['wet','Wet · Rain'],['dust','Dust storm']])
+  conditionSelect.append(new Option(text,value));
+conditionSelect.value=initialWeather;
+courseLabel.after(conditionLabel);
+conditionSelect.addEventListener('change',()=>{
+  viewer.setCondition?.(conditionSelect.value);
+  const url=new URL(location.href);
+  if(conditionSelect.value==='auto') url.searchParams.delete('weather');
+  else url.searchParams.set('weather',conditionSelect.value);
+  if(url.href!==location.href) history.replaceState(history.state,'',url);
+  syncSoloUi();
+  canvas.focus({preventScroll:true});
+});
 
 function syncCourseFromTracks() {
   const active = trackButtons.find(button => button.getAttribute('aria-pressed') === 'true');
@@ -242,6 +301,58 @@ courseSelect.addEventListener('change', () => {
 });
 
 const garage=setupGarage(viewer,vehicleSelect,courseSelect,{dynamics});
+const legendsDialog=document.querySelector('#legends');
+const legendsToast=document.querySelector('.legends-toast');
+const legendsToastTitle=legendsToast?.querySelector('strong');
+const legendsToastDetail=legendsToast?.querySelector('span');
+const legendsToastNext=legendsToast?.querySelector('button');
+let legendsToastTimer=0;
+function hideLegendsToast() {
+  if (legendsToastTimer) { clearTimeout(legendsToastTimer); legendsToastTimer=0; }
+  if (legendsToast) legendsToast.hidden=true;
+}
+function showLegendsToast(stage,result) {
+  if (!legendsToast) return;
+  const index=LEGENDS_STAGES.findIndex(candidate=>candidate.id===stage.id);
+  const next=LEGENDS_STAGES[index+1]??null;
+  if (legendsToastTitle) legendsToastTitle.textContent=`Stage complete · ${(result.medal||'bronze').toUpperCase()}`;
+  if (legendsToastDetail) legendsToastDetail.textContent=next
+    ? `${stage.title} cleared — ${next.title} unlocked`
+    : `${stage.title} cleared — 959 Legends complete`;
+  if (legendsToastNext) {
+    legendsToastNext.hidden=!next;
+    legendsToastNext.textContent=next?`Next: ${next.title}`:'';
+    legendsToastNext.onclick=next?()=>{ hideLegendsToast(); legends.startStage(next); }:{};
+  }
+  legendsToast.hidden=false;
+  if (legendsToastTimer) clearTimeout(legendsToastTimer);
+  legendsToastTimer=setTimeout(hideLegendsToast,9000);
+}
+reset.addEventListener('click',()=>hideLegendsToast());
+const legends=createLegendsPanel({
+  dialog:legendsDialog,
+  trigger:document.querySelector('#open-legends'),
+  list:legendsDialog?.querySelector('.legends-list'),
+  closeButton:legendsDialog?.querySelector('.legends-close'),
+  status:legendsDialog?.querySelector('.legends-status'),
+  resetButton:legendsDialog?.querySelector('.legends-reset'),
+  vehicleNames:Object.fromEntries(Array.from(vehicleSelect.options).map(option=>[option.value,option.textContent])),
+  trackNames:Object.fromEntries(Array.from(courseSelect.options).map(option=>[option.value,option.textContent])),
+  onOpen:()=>viewer.pauseAudio(true),
+  onClose:()=>viewer.pauseAudio(false),
+  onStart:stage=>{
+    const modeButton=Array.from(modes).find(button=>button.dataset.mode===stage.mode);
+    modeButton?.click();
+    vehicleSelect.value=stage.vehicle;
+    vehicleSelect.dispatchEvent(new Event('change'));
+    if(courseSelect.value!==stage.track){
+      courseSelect.value=stage.track;
+      courseSelect.dispatchEvent(new Event('change'));
+    }
+    reset.click();
+    canvas.focus({preventScroll:true});
+  },
+});
 const cameraButton=document.querySelector('#cycle-camera');
 const requestedView=preset.get('camera');
 const initialView=requestedView==='close' ? 'Close Follow'
@@ -263,6 +374,10 @@ cameraButton.onclick=cycleCamera;
 canvas.addEventListener('keydown',event=>{
   const key=event.key.toLowerCase();
   if(key==='c' && !event.repeat) cycleCamera();
+  else if(key==='g' && !event.repeat && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    event.preventDefault();
+    setGhost(!ghostOn);
+  }
   else if(key==='l' && !event.repeat && !event.metaKey && !event.ctrlKey && !event.altKey && selection.mode==='solo') {
     event.preventDefault();
     setSoloLine(!soloLineOn);
@@ -307,10 +422,13 @@ function animate() {
   const now = performance.now();
   pause?.pollGamepad();
   const paused = Boolean(pause?.paused);
-  if (!document.hidden && !garage.open) {
+  if (!document.hidden && !garage.open && !legends.isOpen) {
     if (!paused) {
       update(now);
-      renderEvent(viewer.eventSnapshot());
+      const snapshot=viewer.eventSnapshot();
+      renderEvent(snapshot);
+      const legendsDone=legends.update(snapshot);
+      if(legendsDone?.newlyCompleted) showLegendsToast(legendsDone.stage,legendsDone.result);
       hud.update(now);
       sceneDirty = true;
     }

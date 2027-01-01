@@ -13,9 +13,17 @@ export function isTurboEngine(e) {
   return !!e && (e.family==='turbo4'||e.family==='turbo6'||e.family==='turbo8');
 }
 
+// Peak manifold pressure for a turbo family and tune-selected turbo size.
+export function maxBoostPsiFor(family,turboSize=1){
+  const base=family==='turbo8' ? 20 : family==='turbo6' ? 18 : 16;
+  return Math.round(base*(.72+.28*clamp(Number(turboSize)||1,.6,1.4))*10)/10;
+}
+
 function makeFx(e) {
   return {
     boost:0,
+    boostPsi:-8.5,
+    maxBoostPsi:18,
     fireSeconds:0,
     // Pending events consumed by the audio layer.
     lift:0,
@@ -62,6 +70,7 @@ export function resetEngineFx(motor) {
   if (!motor || !motor.fx) return;
   const fx=motor.fx;
   fx.boost=0;
+  fx.boostPsi=-8.5;
   fx.fireSeconds=0;
   fx.lift=0;
   fx.upshift=0;
@@ -81,8 +90,9 @@ export function resetEngineFx(motor) {
 }
 
 // Small frame-independent turbo/load model, called after stepEngineModel has
-// updated load, gear, rpm and torque. Does not alter engine torque, rpm or
-// shifting. Legacy eight-argument engines never call this path.
+// updated load, gear and rpm. It does not alter rpm or shifting; the caller
+// applies fx.boost as a spool torque multiplier on the dynamics path. Legacy
+// eight-argument engines never call this path.
 export function stepEngineFx(e,dt,reverse,airborne,backing,cutLevel=0) {
   const fx=e.fx || (e.fx=makeFx(e));
   if (!(Number.isFinite(dt) && dt>0)) return fx;
@@ -124,10 +134,17 @@ export function stepEngineFx(e,dt,reverse,airborne,backing,cutLevel=0) {
   const cutFactor=shiftCut ? .12 : limitCut ? .55 : 1;
   const target=driveOk ? gas*rpmFactor*speedFactor*cutFactor*(e.family==='turbo6' ? .94 : e.family==='turbo8' ? 1.04 : 1) : 0;
   const boostTarget=fx.antiLag>.04 ? Math.max(target,stored*(.80+.12*fx.antiLag)) : target;
+  // Tune-selected turbo size: bigger units spool slower and reach higher peak
+  // pressure; smaller units respond quickly with less top-end pressure.
+  const turboSize=clamp(Number(e.turboSize)||1,.6,1.4);
+  const spoolScale=.55+.45*turboSize;
   const tau=boostTarget>stored
-    ? (e.family==='turbo6' ? .66 : e.family==='turbo8' ? .48 : .56)
-    : (shiftCut ? .14 : fx.antiLag>.04 ? .42 : .24);
+    ? (e.family==='turbo6' ? .66 : e.family==='turbo8' ? .48 : .56)*spoolScale
+    : (shiftCut ? .14 : fx.antiLag>.04 ? .42 : .24)*(1.15-.15*turboSize);
   fx.boost=clamp(stored+(boostTarget-stored)*(1-Math.exp(-dt/tau)),0,1);
+  // Manifold pressure: vacuum at closed throttle, boost scaled by turbo size.
+  fx.maxBoostPsi=maxBoostPsiFor(e.family,turboSize);
+  fx.boostPsi=-8.5+(8.5+fx.maxBoostPsi)*fx.boost;
 
   if (wasInit && turbo) {
     const revGate=clamp((rev-.35)/.45,0,1);

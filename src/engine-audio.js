@@ -24,6 +24,9 @@ const tuning = {
   sunset:['four',13,300,1.07], exa88:['four',12,-700,.93],
   arctic88:['turbo4',13,150,1], lotus:['turbo8',16,-350,.9],
   toyota:['turbo6',12,0,1], sunliner:['diesel',10,0,1],
+  p959stock:['turbo6',12,600,1.08], p959attack:['turbo6',14,1000,1.18],
+  p959dakar:['turbo6',11,300,1.02], p959midnight:['turbo6',13,900,1.14],
+  p959lemans:['turbo6',15,900,1.12],
   roadliner:['v8',12,0,1], daytripper:['v8',13,200,1.12],
   rambler:['v8',11,450,1.2], campout:['v8',11,-300,.91],
   longhaul:['diesel',9,-250,.88], silverline:['v8',10,-500,.82],
@@ -70,13 +73,24 @@ export function applyDrivetrain(motor,setup) {
     const limit=desired[i+1]/ORDERED_GEAR_STEP;
     if (!(desired[i]<limit)) desired[i]=limit;
   }
+  // Turbo size scales peak torque, rev ceiling and spool inertia. Small units
+  // (0.6x) spool quickly with less top-end; big units (1.4x) lag then pull
+  // harder and rev higher. Factory tune is 1x, so calibrations stay unchanged.
+  const turboRaw=Number(tune.turbo);
+  const turbo=Number.isFinite(turboRaw) ? clamp(turboRaw,.6,1.4) : 1;
+  const torqueScale=1+(turbo-1)*.8;
   const torque=[];
   for (let i=0;i<base.length;i++) {
     motor.gearing[i]=desired[i];
-    torque.push(base[i]/desired[i]);
+    torque.push(base[i]/desired[i]*torqueScale);
   }
   motor.gearTorque=torque;
   motor.finalDrive=final;
+  motor.turboSize=turbo;
+  motor.baseInertia??=motor.inertia;
+  motor.baseLimit??=motor.limit;
+  motor.inertia=motor.baseInertia*(1+.4*(turbo-1));
+  motor.limit=clamp(motor.baseLimit+Math.round((turbo-1)*500),1500,12000);
   return motor;
 }
 
@@ -294,6 +308,14 @@ function stepEngineModel(e,dt,forward,throttle,angle,loose,airborne,reverse,opts
   e.load=gas;
   const cutLevel=e.shift>.16 ? 2 : e.limiter>.052 ? 1 : 0;
   stepEngineFx(e,dt,reverse,airborne,backing,cutLevel);
+  // Physical turbo spool: off-boost torque falls to 72%, reaching the
+  // calibrated full-boost torque once pressure is built. Bigger turbos lag
+  // longer; anti-lag keeps pressure up on overrun.
+  if (isTurboEngine(e)) {
+    const boost=clamp(Number(e.fx?.boost)||0,0,1);
+    e.boostTorque=.72+.28*boost;
+    e.torque*=e.boostTorque;
+  }
 }
 
 export function stepEngine(e,dt,forward,throttle,angle,loose,airborne,reverse,opts) {

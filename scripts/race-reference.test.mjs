@@ -1,4 +1,4 @@
-// Deterministic flat-pad paved reference check for the five race cars.
+// Deterministic flat-pad paved reference check for the race fleet.
 // Run: node --test poc/scripts/race-reference.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +7,7 @@ import { defaultTune, defaultAids } from '../src/race-setup.js';
 import { pavedReference } from '../src/race-reference.js';
 
 const HZ=120, DT=1/HZ;
-const CARS=['mbattack','nsorchid','lotus','arctic88','toyota'];
+const CARS=['mbattack','nsorchid','lotus','arctic88','toyota','p959stock','p959attack','p959dakar','p959midnight','p959lemans'];
 
 function prep(id,targetKmh) {
   // Set mode and factory setup explicitly; never rely on stored settings.

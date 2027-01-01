@@ -18,6 +18,7 @@
       </div>
       <div class="race-tools">
         <button id="cycle-camera" title="Change camera (C)">Chase · C</button>
+        <button id="open-legends" title="Porsche 959 campaign">959 Legends</button>
         <button id="open-garage">Garage</button>
       </div>
     </header>
@@ -39,6 +40,14 @@
         </div>
       </div>
     </dialog>
+    <dialog id="legends" aria-labelledby="legends-title">
+      <div class="legends-head"><strong id="legends-title">959 Legends</strong><small></small><button class="legends-close" aria-label="Close campaign">×</button></div>
+      <div class="legends-body">
+        <p class="legends-intro">Five builds, five challenges. Finish a stage to unlock the next.</p>
+        <ol class="legends-list" aria-label="959 Legends stages"></ol>
+        <div class="legends-foot"><p class="legends-status" role="status" aria-live="polite"></p><button class="legends-reset" type="button">Reset progress</button></div>
+      </div>
+    </dialog>
     <main id="race"></main>
     <div class="event-cue" hidden>
       <div role="status" aria-atomic="true">
@@ -47,6 +56,11 @@
         <span></span>
       </div>
       <button type="button" hidden>Retry · R</button>
+    </div>
+    <div class="legends-toast" role="status" aria-live="polite" hidden>
+      <strong></strong>
+      <span></span>
+      <button type="button" hidden></button>
     </div>
     <script type="module" src="/src/race.js"></script>
     <script type="module" src="/src/race-app.js"></script>

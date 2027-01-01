@@ -66,6 +66,22 @@
     lotus:       { family: 'turbo8', bore: .083, stroke: .081, firing: [0,4,2,6,3,7,1,5], headers: [.58,.66,.62,.70,.60,.68,.64,.72], collector: 1.0, tail: 1.6, mufflerCut: 1350, mufflerTune: 185, irDecay: .0060, irTone: .48, restriction: .040, cabin: 105 },
     // 1JZ-GTE (86x71.5mm, 2.5L twin-turbo inline-six, firing 1-5-3-6-2-4).
     toyota:      { family: 'turbo6', bore: .086, stroke: .0715, headers: [.70,.70,.70,.70,.70,.70], collector: 1.08, tail: 1.62, mufflerCut: 1150, mufflerTune: 185, irDecay: .0066, irTone: .34, restriction: .058, cabin: 88 },
+    // 959.50 2.85 L flat-six (95x67mm, 8.3:1), firing 1-6-3-2-5-4.
+    // Sequential small twins, factory muffling and gentle boost character.
+    p959stock:    { family: 'turbo6', bore: .095, stroke: .067, firing: [0,5,2,1,4,3], headers: [.64,.72,.66,.68,.74,.70], collector: 1.06, tail: 1.58, mufflerCut: 1250, mufflerTune: 190, irDecay: .0058, irTone: .38, restriction: .052, cabin: 96,
+      whineLo: 440, whineHi: 1250, whineAmp: .0026, hissAmp: .0020, alsAmp: .22, ventFreq: 780, barkFreq: 105 },
+    // Oversized big-frame turbos, open titanium: deep slow spool, loud wastegate and ALS.
+    p959attack:   { family: 'turbo6', bore: .095, stroke: .067, firing: [0,5,2,1,4,3], headers: [.58,.66,.60,.62,.68,.64], collector: .92, tail: 1.34, mufflerCut: 1900, mufflerTune: 235, irDecay: .0044, irTone: .62, restriction: .032, cabin: 122,
+      whineLo: 270, whineHi: 1050, whineAmp: .0052, hissAmp: .0046, alsAmp: 1.15, roarAmp: .064, hissFreq: 980, ventFreq: 640, barkFreq: 78, crackFreq: 480 },
+    // Rally sequential twins: strong induction, gravel-spec wastegate and mid anti-lag.
+    p959dakar:    { family: 'turbo6', bore: .095, stroke: .067, firing: [0,5,2,1,4,3], headers: [.66,.74,.68,.70,.76,.72], collector: 1.12, tail: 1.66, mufflerCut: 1350, mufflerTune: 190, irDecay: .0058, irTone: .42, restriction: .048, cabin: 98,
+      whineLo: 380, whineHi: 1180, whineAmp: .0038, hissAmp: .0036, alsAmp: .82, roarAmp: .054, ventFreq: 720, barkFreq: 96 },
+    // Big twin-scrolls + anti-lag: deepest spool, violent lift barks and BOV flutter.
+    p959midnight: { family: 'turbo6', bore: .095, stroke: .067, firing: [0,5,2,1,4,3], headers: [.60,.68,.62,.64,.70,.66], collector: .96, tail: 1.40, mufflerCut: 1750, mufflerTune: 220, irDecay: .0046, irTone: .58, restriction: .034, cabin: 118,
+      whineLo: 240, whineHi: 980, whineAmp: .0058, hissAmp: .0052, alsAmp: 1.35, roarAmp: .068, hissFreq: 940, ventFreq: 600, barkFreq: 72, crackFreq: 440 },
+    // Endurance high-boost twins: high-pitched spool through a resonant Inconel exhaust.
+    p959lemans:   { family: 'turbo6', bore: .095, stroke: .067, firing: [0,5,2,1,4,3], headers: [.62,.70,.64,.66,.72,.68], collector: 1.00, tail: 1.50, mufflerCut: 1650, mufflerTune: 225, irDecay: .0050, irTone: .52, restriction: .038, cabin: 110,
+      whineLo: 520, whineHi: 1580, whineAmp: .0042, hissAmp: .0038, alsAmp: .48, roarAmp: .058, ventFreq: 920, barkFreq: 130 },
     sunliner:    { family: 'diesel', bore: .105, stroke: .112, headers: [.48,.52,.50,.54,.51,.53], collector: 1.3, tail: 2.1, mufflerCut: 620, mufflerTune: 112, irDecay: .0090, irTone: .18, restriction: .078, cabin: 68 },
     roadliner:   { family: 'v8', bore: .103, stroke: .092, headers: [.62,.86,.68,.92,.65,.89,.71,.95], collector: 1.25, tail: 1.95, mufflerCut: 1050, mufflerTune: 160, irDecay: .0072, irTone: .28, restriction: .065, cabin: 78 },
     daytripper:  { family: 'v8', bore: .105, stroke: .094, headers: [.62,.80,.68,.84,.65,.82,.70,.87], collector: 1.32, tail: 2.05, mufflerCut: 980, mufflerTune: 150, irDecay: .0078, irTone: .24, restriction: .068, cabin: 74 },
@@ -98,23 +114,28 @@
     }
     const bright = clamp(Number(motor && motor.brightness || 2050) / 2100, .72, 1.32);
     const turbo = base.family.startsWith('turbo');
-    const whineLo = (base.family === 'turbo8' ? 720 : base.family === 'turbo6' ? 460 : 600) * bright;
-    const whineHi = (base.family === 'turbo8' ? 1600 : base.family === 'turbo6' ? 1350 : 1750) * bright;
+    // Tune-selected turbo size: bigger units spin lower and louder, small
+    // units whistle higher and quieter. 1x reproduces each car's base voice.
+    const turboSize = clamp(Number(motor && motor.turboSize) || 1, .6, 1.4);
+    const pitch = 1 / Math.sqrt(turboSize);
+    const whineLo = (base.whineLo ?? (base.family === 'turbo8' ? 720 : base.family === 'turbo6' ? 460 : 600)) * bright * pitch;
+    const whineHi = (base.whineHi ?? (base.family === 'turbo8' ? 1600 : base.family === 'turbo6' ? 1350 : 1750)) * bright * pitch;
     return {
       id: id || 'roadliner',
       family: base.family,
       diesel: base.family === 'diesel',
       turbo,
+      turboSize,
       whineLo, whineHi,
-      whineAmp: base.family === 'turbo8' ? .0028 : base.family === 'turbo6' ? .0035 : .0035,
-      roarAmp: base.family === 'turbo8' ? .066 : base.family === 'turbo6' ? .046 : .062,
-      alsAmp: (id === 'lotus' || id === 'mbattack' || id === 'arctic88') ? 1
-        : (id === 'xtbase85' ? .72 : .52),
-      hissFreq: (base.family === 'turbo8' ? 1350 : base.family === 'turbo6' ? 1150 : 1450) * bright,
-      hissAmp: base.family === 'turbo8' ? .0022 : base.family === 'turbo6' ? .0026 : .0032,
-      ventFreq: (base.family === 'turbo8' ? 1350 : base.family === 'turbo6' ? 850 : 1150) * bright,
-      barkFreq: (base.family === 'turbo8' ? 150 : base.family === 'turbo6' ? 115 : 165) * bright,
-      crackFreq: (base.family === 'turbo8' ? 900 : base.family === 'turbo6' ? 620 : 850) * bright,
+      whineAmp: (base.whineAmp ?? (base.family === 'turbo8' ? .0028 : base.family === 'turbo6' ? .0035 : .0035)) * turboSize,
+      roarAmp: (base.roarAmp ?? (base.family === 'turbo8' ? .066 : base.family === 'turbo6' ? .046 : .062)) * (.82 + .18 * turboSize),
+      alsAmp: (base.alsAmp ?? ((id === 'lotus' || id === 'mbattack' || id === 'arctic88') ? 1
+        : (id === 'xtbase85' ? .72 : .52))) * turboSize,
+      hissFreq: (base.hissFreq ?? (base.family === 'turbo8' ? 1350 : base.family === 'turbo6' ? 1150 : 1450)) * bright * pitch,
+      hissAmp: (base.hissAmp ?? (base.family === 'turbo8' ? .0022 : base.family === 'turbo6' ? .0026 : .0032)) * turboSize,
+      ventFreq: (base.ventFreq ?? (base.family === 'turbo8' ? 1350 : base.family === 'turbo6' ? 850 : 1150)) * bright * pitch,
+      barkFreq: (base.barkFreq ?? (base.family === 'turbo8' ? 150 : base.family === 'turbo6' ? 115 : 165)) * bright * pitch,
+      crackFreq: (base.crackFreq ?? (base.family === 'turbo8' ? 900 : base.family === 'turbo6' ? 620 : 850)) * bright * pitch,
       cylinders, firing, fireAngle,
       bore: base.bore, stroke: base.stroke,
       rodRatio: 3.2,

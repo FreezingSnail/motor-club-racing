@@ -4,7 +4,7 @@ import { Box3, Vector3 } from 'three'
 import { raceFleet } from '../src/race-fleet.js'
 import { showcaseModels } from '../src/models/showcase.js'
 
-const wheelbases = { toyota: 2.236, lotus: 2.46, exa88: 2.43, arctic88: 2.43, mbstock: 2.15, mbattack: 2.15, sunset: 2.84, xtbase85: 2.466, nsorchid: 2.466 }
+const wheelbases = { toyota: 2.236, lotus: 2.46, exa88: 2.43, arctic88: 2.43, mbstock: 2.15, mbattack: 2.15, sunset: 2.84, xtbase85: 2.466, nsorchid: 2.466, p959stock: 2.28, p959attack: 2.28, p959dakar: 2.28, p959midnight: 2.28, p959lemans: 2.28 }
 assert.deepEqual(Object.keys(showcaseModels), Object.keys(wheelbases))
 for (const [id, make] of Object.entries(showcaseModels)) {
   test(id + ' body, steering and tire contact', () => {
@@ -13,7 +13,7 @@ for (const [id, make] of Object.entries(showcaseModels)) {
     assert.equal(car.userData.wheelbase, wheelbases[id])
     const bounds = new Box3().setFromObject(car, true)
     const size = bounds.getSize(new Vector3())
-    assert.ok(size.x > 3 && size.x < 5 && size.z < 3.01 && size.y < 4)
+    assert.ok(size.x > 3 && size.x < (id.startsWith('p959') ? 5.3 : 5) && size.z < 3.01 && size.y < 4)
     assert.ok(Math.abs(bounds.min.y) < 0.0001)
     const wheels = []
     car.traverse(node => {

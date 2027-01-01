@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { handlingProfile } from './driving.js';
-import { createEngineAudio, engineLabel, engineState, stepEngine } from './engine-audio.js';
+import { applyDrivetrain, createEngineAudio, engineLabel, engineState, stepEngine } from './engine-audio.js';
+import { defaultTune } from './race-setup.js';
+import { isTurboEngine, maxBoostPsiFor } from './engine-effects.js';
 import { pavedReference } from './race-reference.js';
 import { createGarageTuning } from './race-tuning.js';
+import { liveryPresets, getLivery, setLivery } from './livery.js';
 
 // Featured pairings and relative player-facing ratings (grip, drift, off-road).
 const entries = {
@@ -11,9 +14,15 @@ const entries = {
   mbattack: ['Against the Clock','switchyard',5,2,1],
   arctic88: ['Frozen Apex','alpine',4,3,5],
   toyota: ['Desert Express','redstone',3,3,5],
+  p959stock: ['959 Komfort','coastal',4,2,2],
+  p959attack: ['Unlimited Aero','switchyard',5,1,1],
+  p959dakar: ['186 • Works Dakar','dakar',3,2,5],
+  p959midnight: ['09-59 • Midnight','industrial',2,5,1],
+  p959lemans: ['59 • Le Mans','coastal',5,1,1],
 };
 const engines={triple:'Inline 3',four:'Inline 4',turbo4:'Turbo 4',turbo6:'Turbo 6',turbo8:'V8',v8:'V8',diesel:'Turbo diesel'};
-const namedEngineCars=new Set(['lotus','nsorchid','mbattack','arctic88','toyota']);
+const namedEngineCars=new Set(['lotus','nsorchid','mbattack','arctic88','toyota','p959stock','p959attack','p959dakar','p959midnight','p959lemans']);
+const PORSCHE_VARIANTS=['p959stock','p959attack','p959dakar','p959midnight','p959lemans'];
 
 export function setupGarage(viewer, vehicles, courses, options={}) {
   const open=document.querySelector('#open-garage');
@@ -21,6 +30,17 @@ export function setupGarage(viewer, vehicles, courses, options={}) {
   const preview=dialog.querySelector('canvas');
   const list=dialog.querySelector('.garage-list');
   const title=dialog.querySelector('h2');
+  const liveryLabel=document.createElement('label');
+  liveryLabel.className='garage-livery';
+  liveryLabel.hidden=true;
+  liveryLabel.innerHTML='<span>Livery</span><select aria-label="Vehicle livery"></select>';
+  const liverySelect=liveryLabel.querySelector('select');
+  dialog.querySelector('.garage-specs')?.before(liveryLabel);
+  liverySelect.addEventListener('change',()=>{
+    if(!selected) return;
+    setLivery(selected,liverySelect.value);
+    show(selected);
+  });
   const ids=Array.from(vehicles.options,option=>option.value);
   dialog.querySelector('.garage-head small').textContent=ids.length+' vehicles';
   const tuning=options.dynamics ? createGarageTuning({
@@ -28,6 +48,19 @@ export function setupGarage(viewer, vehicles, courses, options={}) {
     onApply:()=>choose(false),
   }) : null;
   let selected, renderer, model, rotation, last, paused;
+  function savedTune(id) {
+    try {
+      const tune=options.dynamics?.settings?.(id)?.tune;
+      if (tune && typeof tune==='object') return tune;
+    } catch { /* Fall back to the factory tune below. */ }
+    return defaultTune(id);
+  }
+  function buildPreviewMotor(id) {
+    const p=handlingProfile(id);
+    const motor=engineState(id,p.topSpeedKmh);
+    if (p.frontPower!==undefined) applyDrivetrain(motor,{tune:savedTune(id)});
+    return motor;
+  }
   let previewAudio=null,previewMotor=null,revStarted=0,revGeneration=0;
   const scene=new THREE.Scene();
   const stage=preview.parentElement;
@@ -115,7 +148,7 @@ export function setupGarage(viewer, vehicles, courses, options={}) {
     const engine=Number.isFinite(Number(prefs.engine))?Math.max(0,Math.min(1,Number(prefs.engine))):1;
     const gain=master*engine;
     audio.master.gain.setTargetAtTime(gain,audio.context.currentTime,.025);
-    previewMotor=engineState(selected);previewMotor.gear=1;revStarted=performance.now();
+    previewMotor=buildPreviewMotor(selected);previewMotor.gear=1;revStarted=performance.now();
     revStatus.textContent='Revving';revButton.disabled=true;
   };
   function show(id) {
@@ -130,17 +163,33 @@ export function setupGarage(viewer, vehicles, courses, options={}) {
     const reference=pavedReference?.[id];
     const hasReference=Boolean(reference && Number.isFinite(reference.top) && Number.isFinite(reference.sprint) && Number.isFinite(reference.braking));
     title.textContent=name;
+    const liveries=liveryPresets(id);
+    liveryLabel.hidden=!liveries.length;
+    if(liveries.length){
+      liverySelect.replaceChildren(...liveries.map(({id:preset,label})=>{
+        const option=document.createElement('option');option.value=preset;option.textContent=label;return option;
+      }));
+      liverySelect.value=getLivery(id);
+    }
     const engineText=namedEngineCars.has(id)?engineLabel(id):(engines[engine.family]||'Vehicle engine');
     dialog.querySelector('.garage-type').textContent=[drive,engineText,p.discipline || 'Touring'].join('  /  ')+(hasReference?'  ·  Factory · dry asphalt':'');
     dialog.querySelector('.garage-feature').textContent=feature;
     dialog.querySelector('.garage-drive').textContent='Drive · '+courses.querySelector('option[value="'+track+'"]').textContent;
-    dialog.querySelector('.garage-specs').innerHTML=(hasReference ? [
+    const specs=hasReference ? [
       ['30 s speed',Math.round(reference.top)+' km/h'],['0–100 km/h',reference.sprint.toFixed(1)+' s'],['100–2 km/h',Math.round(reference.braking)+' m'],
     ] : [
       ['Max speed',p.topSpeedKmh+' km/h'],['Acceleration',p.engineForce.toFixed(1)+' m/s²'],['Braking',p.brakeForce.toFixed(1)+' m/s²'],
-    ]).map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join('');
+    ];
+    if(isTurboEngine(engine)){
+      const tuned=savedTune(id).turbo;
+      const turboSize=Number.isFinite(Number(tuned))?Math.max(.6,Math.min(1.4,Number(tuned))):1;
+      specs.push(['Max boost','+'+maxBoostPsiFor(engine.family,turboSize).toFixed(1)+' psi · '+turboSize.toFixed(1)+'×']);
+    }
+    dialog.querySelector('.garage-specs').innerHTML=specs
+      .map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join('');
     dialog.querySelector('.garage-ratings').innerHTML=ratings.map((n,i)=>
       `<label>${['Grip','Drift','Off-road'][i]}<meter min="0" max="5" value="${n}">${n}/5</meter></label>`).join('');
+    if(PORSCHE_VARIANTS.includes(id)) setPorscheExpanded(true);
     for(const button of list.children) button.setAttribute('aria-pressed',String(button.value===id));
     const item=list.querySelector('[aria-pressed=true]');
     item.scrollIntoView({block:'nearest',inline:'nearest'});
@@ -198,7 +247,10 @@ export function setupGarage(viewer, vehicles, courses, options={}) {
       stepEngine(previewMotor,dt,speed,gas,0,false,false,false,{automatic:false});
       previewAudio.update(previewMotor,{interior:false});
       if(now-(previewMotor.lastStatusAt||0)>100){
-        revStatus.textContent='RPM · '+Math.round(previewMotor.rpm);previewMotor.lastStatusAt=now;
+        const psi=previewMotor.fx?.boostPsi;
+        const boostText=isTurboEngine(previewMotor)&&Number.isFinite(psi)
+          ?' · '+(psi>=0?'+':'')+psi.toFixed(1)+' PSI':'';
+        revStatus.textContent='RPM · '+Math.round(previewMotor.rpm)+boostText;previewMotor.lastStatusAt=now;
       }
       if(age>2.1){
         stopRev();
@@ -207,10 +259,29 @@ export function setupGarage(viewer, vehicles, courses, options={}) {
     last=now;
     requestAnimationFrame(draw);
   }
+  let porscheGroupHeader=null;
+  const porscheVariantButtons=[];
+  function setPorscheExpanded(expanded) {
+    if(!porscheGroupHeader)return;
+    porscheGroupHeader.setAttribute('aria-expanded',String(expanded));
+    for(const button of porscheVariantButtons) button.hidden=!expanded;
+  }
   for (const [index,id] of ids.entries()) {
+    if(id===PORSCHE_VARIANTS[0]) {
+      porscheGroupHeader=document.createElement('button');
+      porscheGroupHeader.type='button';
+      porscheGroupHeader.className='garage-group-header';
+      porscheGroupHeader.setAttribute('aria-expanded','true');
+      porscheGroupHeader.innerHTML='<span>959</span>PORSCHE 959 <small>'+PORSCHE_VARIANTS.length+'</small>';
+      porscheGroupHeader.onclick=()=>setPorscheExpanded(porscheGroupHeader.getAttribute('aria-expanded')!=='true');
+      list.append(porscheGroupHeader);
+    }
     const button=document.createElement('button');
     button.value=id;
-    button.innerHTML='<span>'+String(index+1).padStart(2,'0')+'</span>'+vehicles.querySelector('option[value="'+id+'"]').textContent;
+    const isPorsche=PORSCHE_VARIANTS.includes(id);
+    if(isPorsche){button.className='garage-variant'; porscheVariantButtons.push(button);}
+    const label=vehicles.querySelector('option[value="'+id+'"]').textContent;
+    button.innerHTML='<span>'+String(index+1).padStart(2,'0')+'</span>'+(isPorsche?label.replace(/^Porsche 959\s*/i,''):label);
     button.onclick=()=>show(id);
     list.append(button);
   }

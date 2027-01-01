@@ -3,7 +3,8 @@
 import { surfaceForTrack } from './drift-assist.js';
 import { buildSetup, defaultAids, defaultTune } from './race-setup.js';
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-const masses={mbattack:.74,lotus:1.1,toyota:1.5,sunliner:2.4};
+const masses={mbattack:.74,lotus:1.1,toyota:1.5,sunliner:2.4,
+  p959stock:1.05,p959attack:1,p959dakar:1.12,p959midnight:1.04,p959lemans:1};
 function body(id,bounds) {
   // Use authored extents, excluding animated meshes and particle effects.
   const length=bounds ? (bounds.max[0]-bounds.min[0])/2 : 2.25;
@@ -109,15 +110,15 @@ const drivers=[
 
 // Grid order follows the three driver profiles, independent of player choice.
 const grids={
-  portside:['mbattack','nsorchid','lotus'],
-  switchyard:['mbattack','arctic88','mbattack'],
+  portside:['nsorchid','p959attack','mbattack'],
+  switchyard:['p959attack','mbattack','p959midnight'],
   coastal:['lotus','nsorchid','mbattack'],
-  industrial:['nsorchid','lotus','nsorchid'],
-  'akina-sprint':['nsorchid','mbattack','arctic88'],
-  redstone:['arctic88','toyota','lotus'],
-  alpine:['arctic88','toyota','arctic88'],
-  outback:['toyota','arctic88','lotus'],
-  dakar:['toyota','arctic88','toyota'],
+  industrial:['p959midnight','nsorchid','p959midnight'],
+  'akina-sprint':['p959attack','mbattack','nsorchid'],
+  redstone:['p959dakar','toyota','p959stock'],
+  alpine:['p959dakar','arctic88','p959dakar'],
+  outback:['p959dakar','toyota','p959midnight'],
+  dakar:['p959dakar','p959dakar','toyota'],
 };
 
 export function createOpponents({make,enabled=true,onPosition=()=>{}}) {
@@ -136,6 +137,7 @@ export function createOpponents({make,enabled=true,onPosition=()=>{}}) {
     try {
       const P=pace.handlingProfile(key);
       const setup=buildSetup(key,P,defaultTune(key),defaultAids());
+      const weather=pace.weather??{grip:1,traction:1,brake:1,pace:1};
       const n=line.length;
       const speeds=new Float64Array(n), decels=new Float64Array(n);
       const accels=new Float64Array(n), tops=new Float64Array(n);
@@ -160,10 +162,10 @@ export function createOpponents({make,enabled=true,onPosition=()=>{}}) {
         tops[i]=Math.max(6,Number.isFinite(top) ? top : baseTop);
         const limit=Number.isFinite(envelope?.limit) ? envelope.limit : baseTop;
         const decel=Number.isFinite(envelope?.decel) ? envelope.decel : P.brakeForce*.75;
-        speeds[i]=Math.max(6,Math.min(limit*RIVAL_PACE_SCALE,tops[i]));
-        decels[i]=Math.max(1,decel);
-        const traction=9.81*surfaceGrip*driveGrip;
-        accels[i]=Math.max(1,Math.min(P.engineForce,traction));
+        speeds[i]=Math.max(6,Math.min(limit*RIVAL_PACE_SCALE*weather.pace,tops[i]));
+        decels[i]=Math.max(1,decel*weather.brake);
+        const traction=9.81*surfaceGrip*driveGrip*weather.grip;
+        accels[i]=Math.max(1,Math.min(P.engineForce*weather.traction,traction));
       }
       // Keep the Watch AI jump protections so rivals slow before a launch.
       if (track.id==='dakar' && Array.isArray(track.ramps)) {
@@ -185,7 +187,7 @@ export function createOpponents({make,enabled=true,onPosition=()=>{}}) {
       }
       return {
         speeds,decels,accels,tops,
-        accel:Math.max(1,Math.min(P.engineForce,9.81*driveGrip)),
+        accel:Math.max(1,Math.min(P.engineForce*weather.traction,9.81*driveGrip*weather.grip)),
         braking:Math.max(1,decels[0]??P.brakeForce),
         vmax:baseTop,
       };
@@ -260,6 +262,9 @@ export function createOpponents({make,enabled=true,onPosition=()=>{}}) {
     }
     track=course;
     line=planRaceLine(track);
+    if (pace?.weather) {
+      for (const sample of line) sample.speed*=pace.weather.pace;
+    }
     total=line.at(-1).start+line.at(-1).len;
     // The pass has two samples of runoff beyond the painted finish.
     // Only placement wraps at the start line. Race distance never wraps.

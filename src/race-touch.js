@@ -207,7 +207,7 @@ export function mountRaceTouch({viewer, root, hooks = {}}) {
   status.className = 'touch-position';
   cue.after(status);
   function render(snapshot) {
-    const {phase, go, total, place, lap, laps, mode, score, multiplier, inZone, aiPractice} = snapshot;
+    const {phase, go, total, place, lap, laps, mode, score, multiplier, combo, inZone, aiPractice} = snapshot;
     if (boost.hidden === viewer.canBoost) boost.hidden = !viewer.canBoost;
     const finished = phase === 'finished';
     if (controls.hidden !== finished) {
@@ -219,7 +219,7 @@ export function mountRaceTouch({viewer, root, hooks = {}}) {
     if (status.hidden === driving) status.hidden = !driving;
     if (!driving) return;
     const progress = mode === 'drift'
-      ? score + ' pts · ×' + multiplier + (inZone ? '\nDouble zone' : '')
+      ? score + ' pts · ×' + multiplier + (combo ? ' · ' + combo + ' link' : '') + (inZone ? '\nDouble zone ×2' : '')
       : (total > 1 ? 'P' + place + '/' + total + ' · ' : '') + 'Lap ' + lap + '/' + laps;
     const label = (snapshot.missedGate ? 'Missed gate\n' : aiPractice ? 'AI practice\n' : '') + progress;
     if (status.textContent !== label) status.textContent = label;

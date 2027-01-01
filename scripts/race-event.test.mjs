@@ -113,6 +113,56 @@ test('double zones, chain grace and invalid drift frames', () => {
   assert.equal(event.snapshot().multiplier, 1);
 });
 
+test('linked side transitions bank combo bonus and multiplier, resets on contact', () => {
+  const event = launch();
+  // Warm up to the double zone without credit, then stay on one side first.
+  drive(event, 1, 119, { slide:0 });
+  drive(event, 120, 180, { signedSlide:.7 });
+  assert.equal(event.snapshot().combo,0);
+  const beforeCombo = event.snapshot().score;
+  // Flip sides after the 0.4 s transition window; alternating sides link twice.
+  drive(event, 181, 240, { signedSlide:-.7 });
+  const first = event.snapshot();
+  assert.equal(first.combo,1);
+  assert.equal(first.comboEvent.combo,1);
+  assert.equal(first.comboEvent.zone,true,'Industrial double zone tags the combo');
+  assert.ok(first.comboBonus > 0);
+  drive(event, 241, 300, { signedSlide:.7 });
+  const snapped = event.snapshot();
+  assert.equal(snapped.combo,2);
+  assert.equal(snapped.bestCombo,2);
+  assert.equal(snapped.comboEvent.combo,2);
+  assert.equal(snapped.comboEvent.zone,true);
+  assert.equal(snapped.comboEvent.side,'L');
+  assert.ok(snapped.score > beforeCombo + snapped.comboBonus);
+  assert.ok(snapped.multiplier >= 2, 'combo banks a multiplier kick');
+  const bonus = snapped.comboBonus;
+  assert.equal(bonus,first.comboBonus + snapped.comboEvent.bonus);
+  // Contact breaks the chain, multiplier and link count.
+  sample(event, .301, { signedSlide:-.7, contact:true });
+  const broken = event.snapshot();
+  assert.equal(broken.combo,0);
+  assert.equal(broken.multiplier,1);
+  assert.equal(broken.bestCombo,2);
+  // A fresh post-contact transition starts a new link sequence.
+  drive(event, 302, 360, { signedSlide:.6 });
+  drive(event, 361, 420, { signedSlide:-.6 });
+  assert.equal(event.snapshot().combo,1);
+  assert.ok(event.snapshot().comboBonus > bonus);
+});
+
+test('same-side slides earn no combo bonus so base scoring stays intact', () => {
+  const plain = launch(), signed = launch();
+  drive(plain, 1, 119, { slide:0 });
+  drive(signed, 1, 119, { slide:0 });
+  drive(plain, 120, 360, { slide:.5 });
+  drive(signed, 120, 360, { slide:.5, signedSlide:.5 });
+  assert.equal(signed.snapshot().combo,0);
+  assert.equal(signed.snapshot().comboBonus,0);
+  assert.equal(signed.snapshot().score, plain.snapshot().score);
+  assert.equal(signed.snapshot().multiplier, plain.snapshot().multiplier);
+});
+
 test('only completed human drift runs persist in the matching class', t => {
   const saved = new Map();
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
